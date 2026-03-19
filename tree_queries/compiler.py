@@ -305,7 +305,7 @@ class TreeCompiler(SQLCompiler):
         if (
             isinstance(order_field, str)
             and order_field.startswith("-")
-            or not isinstance(order_field, str)
+            and not isinstance(order_field, str)
         ):
             return False
 
