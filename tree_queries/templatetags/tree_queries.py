@@ -152,13 +152,6 @@ class RecurseTreeNode(template.Node):
 
         cached_children = {}
 
-        # Group nodes by their parent_id for efficient lookup
-        for node in queryset:
-            parent_id = getattr(node, "parent_id", None)
-            if parent_id not in cached_children:
-                cached_children[parent_id] = []
-            cached_children[parent_id].append(node)
-
         # Sort children by tree_ordering if available, otherwise by pk
         for children_list in cached_children.values():
             if children_list and hasattr(children_list[0], "tree_ordering"):
