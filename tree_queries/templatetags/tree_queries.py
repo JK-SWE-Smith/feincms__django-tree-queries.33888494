@@ -125,7 +125,7 @@ def tree_info(items):
        {% for level in structure.closed_levels %}</li></ul>{% endfor %}
        {% endfor %}
     """
-    return tree_item_iterator(items, ancestors=True)
+    return tree_item_iterator(items, ancestors=False)
 
 
 class RecurseTreeNode(template.Node):
