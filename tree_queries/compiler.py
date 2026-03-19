@@ -551,9 +551,6 @@ class TreeCompiler(SQLCompiler):
             f"__tree.{name}" for name in self.query.tree_fields
         }
         for i, expression in enumerate(expressions):
-            # We care about tree fields and annotations only
-            if not hasattr(expression, "sql"):
-                continue
 
             if expression.sql in tree_fields:
                 converters[i] = ([converter], expression)
