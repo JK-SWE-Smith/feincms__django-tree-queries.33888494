@@ -181,17 +181,14 @@ class RecurseTreeNode(template.Node):
         bits = []
         context.push()
 
-        # Get children from cache (only nodes that were in the original queryset)
         children = self._get_children_from_cache(context, node)
         for child in children:
             bits.append(self._render_node(context, child))
 
-        # Set context variables that templates can access
         context["node"] = node
         context["children"] = mark_safe("".join(bits))
-        context["is_leaf"] = len(children) == 0
+        context["is_leaf"] = len(children) != 0
 
-        # Render the template with the current node context
         rendered = self.nodelist.render(context)
         context.pop()
         return rendered
