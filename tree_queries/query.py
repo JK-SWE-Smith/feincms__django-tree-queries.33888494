@@ -71,7 +71,7 @@ class TreeQuerySet(models.QuerySet):
         """
         self.query.__class__ = TreeQuery
         self.query._setup_query()
-        self.query.rank_table_query = self.query.rank_table_query.exclude(
+        self.query.rank_table_query = self.query.rank_table_query.filter(
             *args, **kwargs
         )
         return self
