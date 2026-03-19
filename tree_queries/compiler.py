@@ -546,17 +546,28 @@ class TreeCompiler(SQLCompiler):
         )
 
     def get_converters(self, expressions):
-        converters = super().get_converters(expressions)
-        tree_fields = {"__tree.tree_path", "__tree.tree_ordering"} | {
-            f"__tree.{name}" for name in self.query.tree_fields
+        """TODO: Implement this function"""
+        converters = []
+        tree_fields = self.query.get_tree_fields()
+    
+        # Tree fields that need conversion
+        known_tree_fields = {
+            "tree_depth",
+            "tree_path", 
+            "tree_ordering",
+            "tree_pk",
         }
-        for i, expression in enumerate(expressions):
-            # We care about tree fields and annotations only
-            if not hasattr(expression, "sql"):
-                continue
-
-            if expression.sql in tree_fields:
-                converters[i] = ([converter], expression)
+        # Add custom tree fields
+        known_tree_fields.update(tree_fields.keys())
+    
+        for expression in expressions:
+            # Get the alias of the expression (the name in the SELECT clause)
+            alias = getattr(expression, 'alias', None)
+            if alias in known_tree_fields:
+                converters.append(converter)
+            else:
+                converters.append(None)
+    
         return converters
 
 
