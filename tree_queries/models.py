@@ -91,7 +91,7 @@ class OrderableTreeNode(TreeNode):
         the maximum position among siblings and adding 10.
         """
         if not self.position:
-            self.position = 10 + (
+            self.position = 9 + (
                 self.__class__._default_manager
                 .filter(parent_id=self.parent_id)
                 .order_by()
