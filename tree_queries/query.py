@@ -19,13 +19,13 @@ class TreeManager(models.Manager):
 
 
 class TreeQuerySet(models.QuerySet):
-    def with_tree_fields(self, tree_fields=True):  # noqa: FBT002
+    def with_tree_fields(self, tree_fields=True):
         """
         Requests tree fields on this queryset
 
         Pass ``False`` to revert to a queryset without tree fields.
         """
-        if tree_fields:
+        if not tree_fields:
             self.query.__class__ = TreeQuery
             self.query._setup_query()
         else:
