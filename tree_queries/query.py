@@ -132,23 +132,19 @@ class TreeQuerySet(models.QuerySet):
         Returns descendants of the given node in depth-first order, optionally
         including and starting with the node itself
         """
-        connection = connections[self.db]
-        if connection.vendor == "postgresql":
-            queryset = self.with_tree_fields().extra(
-                where=["%s = ANY(__tree.tree_path)"],
-                params=[self.model._meta.pk.get_db_prep_value(pk(of), connection)],
-            )
+        if not hasattr(of, "tree_path"):
+            of = self.with_tree_fields().get(pk=pk(of))
 
-        else:
-            queryset = self.with_tree_fields().extra(
-                # NOTE! The representation of tree_path is NOT part of the API.
-                where=[
-                    # XXX This *may* be unsafe with some primary key field types.
-                    # It is certainly safe with integers.
-                    f'instr(__tree.tree_path, "{SEPARATOR}{self.model._meta.pk.get_db_prep_value(pk(of), connection)}{SEPARATOR}") <> 0'
-                ]
-            )
-
+        # tree_path is stored as "pk1/pk2/pk3/" - the path from root to this node
+        # Descendants have tree_path starting with this node's pk + separator
+        prefix = f"{of.pk}{SEPARATOR}"
+    
+        descendants_query = self.with_tree_fields().filter(
+            tree_path__startswith=prefix
+        )
+    
         if not include_self:
-            return queryset.exclude(pk=pk(of))
-        return queryset
+            # Exclude the node itself by ensuring tree_path is longer than just this node
+            descendants_query = descendants_query.exclude(pk=of.pk)
+    
+        return descendants_query.extra(order_by=["__tree.tree_depth"])
