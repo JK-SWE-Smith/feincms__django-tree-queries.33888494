@@ -561,15 +561,67 @@ class TreeCompiler(SQLCompiler):
 
 
 def converter(value, expression, connection, context=None):
-    # context can be removed as soon as we only support Django>=2.0
-    if isinstance(value, str):
-        # MySQL/MariaDB and sqlite3 do not support arrays. Split the value on
-        # the ASCII unit separator (chr(31)).
-        # NOTE: The representation of array is NOT part of the API.
-        value = value.split(SEPARATOR)[1:-1]
-
-    try:
-        # Either all values are convertible to int or don't bother
-        return [int(v) for v in value]  # Maybe Field.to_python()?
-    except ValueError:
+    """Convert tree field values from database representation to Python values."""
+    if value is None:
+        return None
+    
+    # Get the field name from the expression
+    field_name = expression.sql if hasattr(expression, "sql") else None
+    
+    if field_name is None:
         return value
+    
+    # Handle tree_path - convert to list of PKs
+    if field_name == "__tree.tree_path":
+        if connection.vendor == "postgresql" and isinstance(value, list):
+            # PostgreSQL arrays are already lists
+            return value
+        elif isinstance(value, str):
+            # MySQL/SQLite store as concatenated string
+            if not value:
+                return []
+            # Remove leading and trailing separators and split
+            value = value.strip(SEPARATOR)
+            if not value:
+                return []
+            return value.split(SEPARATOR)
+        return value
+    
+    # Handle tree_ordering - convert to list of ordering values
+    if field_name == "__tree.tree_ordering":
+        if connection.vendor == "postgresql" and isinstance(value, list):
+            # PostgreSQL arrays are already lists
+            return value
+        elif isinstance(value, str):
+            # MySQL/SQLite store as concatenated string
+            if not value:
+                return []
+            # Remove leading and trailing separators and split
+            value = value.strip(SEPARATOR)
+            if not value:
+                return []
+            # Split and convert to appropriate types
+            parts = value.split(SEPARATOR)
+            # The ordering values might need conversion from strings
+            # Try to convert to int if possible
+            result = []
+            for part in parts:
+                try:
+                    result.append(int(part))
+                except ValueError:
+                    result.append(part)
+            return result
+        return value
+    
+    # Handle tree_depth - convert to integer
+    if field_name == "__tree.tree_depth":
+        if isinstance(value, str):
+            return int(value)
+        return int(value) if value is not None else 0
+    
+    # Handle custom tree fields (prefixed with __tree.)
+    if field_name.startswith("__tree."):
+        # For other tree fields, try to return as-is but handle common cases
+        return value
+    
+    return value
