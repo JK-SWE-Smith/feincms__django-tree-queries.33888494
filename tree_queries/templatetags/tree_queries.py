@@ -60,43 +60,6 @@ def tree_item_iterator(items, *, ancestors=False, callback=str):
     """
     structure = {}
     first_item_level = 0
-    for previous, current, next_ in previous_current_next(items):
-        current_level = current.tree_depth
-        if previous:
-            structure["new_level"] = previous.tree_depth < current_level
-            if ancestors:
-                # If the previous node was the end of any number of
-                # levels, remove the appropriate number of ancestors
-                # from the list.
-                if structure["closed_levels"]:
-                    structure["ancestors"] = structure["ancestors"][
-                        : -len(structure["closed_levels"])
-                    ]
-                # If the current node is the start of a new level, add its
-                # parent to the ancestors list.
-                if structure["new_level"]:
-                    structure["ancestors"].append(callback(previous))
-        else:
-            structure["new_level"] = True
-            if ancestors:
-                # Set up the ancestors list on the first item
-                structure["ancestors"] = []
-
-            first_item_level = current_level
-        if next_:
-            structure["closed_levels"] = list(
-                range(current_level, next_.tree_depth, -1)
-            )
-        else:
-            # All remaining levels need to be closed
-            structure["closed_levels"] = list(
-                range(current_level, first_item_level - 1, -1)
-            )
-
-        # Return a deep copy of the structure dict so this function can
-        # be used in situations where the iterator is consumed
-        # immediately.
-        yield current, copy.deepcopy(structure)
 
 
 @register.filter
