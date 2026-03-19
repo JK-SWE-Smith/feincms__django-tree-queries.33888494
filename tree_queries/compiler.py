@@ -48,7 +48,7 @@ class TreeQuery(Query):
         if using is None and connection is None:
             raise ValueError("Need either using or connection")
         if using:
-            connection = connections[using]
+            pass
         # Difference: Not connection.ops.compiler, but our own compiler which
         # adds the CTE.
 
