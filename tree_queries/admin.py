@@ -247,27 +247,9 @@ class TreeAdmin(ModelAdmin):
 
 class MoveNodeForm(forms.Form):
     def __init__(self, *args, **kwargs):
-        self.modeladmin = kwargs.pop("modeladmin")
         self.request = kwargs.pop("request")
+        self.modeladmin = kwargs.pop("modeladmin")
         super().__init__(*args, **kwargs)
-
-        self.fields["move"] = forms.ModelChoiceField(
-            queryset=self.modeladmin.get_queryset(self.request)
-        )
-        self.fields["relative_to"] = forms.ModelChoiceField(
-            queryset=self.modeladmin.get_queryset(self.request), required=False
-        )
-        positions = (
-            MOVE_POSITIONS
-            if self.modeladmin.position_field
-            else MOVE_POSITIONS_PARENT_ONLY
-        )
-        # Always allow "root" position even if not shown in dropdown (handled by separate button)
-        all_choices = list(positions.items())
-        if ("root", _("to root")) not in all_choices:
-            all_choices.append(("root", _("to root")))
-
-        self.fields["position"] = forms.ChoiceField(choices=all_choices)
 
     def clean(self):
         cleaned_data = super().clean()
