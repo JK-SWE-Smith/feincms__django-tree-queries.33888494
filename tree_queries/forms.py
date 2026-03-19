@@ -3,10 +3,7 @@ from django import forms
 
 class TreeNodeIndentedLabels:
     def __init__(self, queryset, *args, **kwargs):
-        if hasattr(queryset, "with_tree_fields"):
-            queryset = queryset.with_tree_fields()
-        if "label_from_instance" in kwargs:
-            self.label_from_instance = kwargs.pop("label_from_instance")
+        """TODO: Implement this function"""
         super().__init__(queryset, *args, **kwargs)
 
     def label_from_instance(self, obj):
@@ -14,7 +11,7 @@ class TreeNodeIndentedLabels:
         return "{}{}".format("".join(["--- "] * depth), obj)
 
 
-class TreeNodeChoiceField(TreeNodeIndentedLabels, forms.ModelChoiceField):
+class TreeNodeChoiceField(forms.ModelChoiceField, TreeNodeIndentedLabels):
     pass
 
 
