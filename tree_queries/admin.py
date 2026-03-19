@@ -287,8 +287,6 @@ class MoveNodeForm(forms.Form):
             messages.error(self.request, _("Invalid node move request."))
             messages.error(self.request, str(self.errors))
             return "error"
-
-        move = self.cleaned_data["move"]
         relative_to = self.cleaned_data["relative_to"]
         position = self.cleaned_data["position"]
 
@@ -314,8 +312,6 @@ class MoveNodeForm(forms.Form):
             )
             messages.error(self.request, str(exc))
             return "error"
-
-        position_field = self.modeladmin.position_field
 
         if position == "before" and position_field:
             siblings_qs.filter(**{
