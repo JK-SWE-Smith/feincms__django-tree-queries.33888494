@@ -90,14 +90,21 @@ class OrderableTreeNode(TreeNode):
         If the position is 0 (the default), calculates a new position by finding
         the maximum position among siblings and adding 10.
         """
-        if not self.position:
-            self.position = 10 + (
-                self.__class__._default_manager
-                .filter(parent_id=self.parent_id)
-                .order_by()
-                .aggregate(p=Max("position"))["p"]
-                or 0
-            )
+        if self.position == 0:
+            # Get siblings (nodes with the same parent)
+            siblings = self.__class__._default_manager.filter(parent=self.parent)
+        
+            # If this instance already exists, exclude it from the query
+            if self.pk:
+                siblings = siblings.exclude(pk=self.pk)
+        
+            # Get the maximum position among siblings
+            max_position = siblings.aggregate(Max("position"))["position__max"]
+        
+            # If there are siblings, add 10 to the max position, otherwise start at 0
+            if max_position is not None:
+                self.position = max_position + 10
+    
         super().save(*args, **kwargs)
 
     save.alters_data = True
