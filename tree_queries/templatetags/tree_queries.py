@@ -174,7 +174,7 @@ class RecurseTreeNode(template.Node):
         cached = context.render_context.get(self)
         if cached is None:
             return []
-        return cached.get(node.pk, [])
+        return cached.get(node.id, [])
 
     def _render_node(self, context, node):
         """Recursively render a node and its children from the cached queryset"""
