@@ -283,79 +283,27 @@ class MoveNodeForm(forms.Form):
         return cleaned_data
 
     def process(self):
-        if not self.is_valid():
-            messages.error(self.request, _("Invalid node move request."))
-            messages.error(self.request, str(self.errors))
-            return "error"
-
-        move = self.cleaned_data["move"]
-        relative_to = self.cleaned_data["relative_to"]
-        position = self.cleaned_data["position"]
+        cleaned_data = self.clean()
+        node = cleaned_data["move"]
+        relative_to = cleaned_data.get("relative_to")
+        position = cleaned_data["position"]
 
         if position == "root":
-            move.parent = None
-            siblings_qs = move.__class__._default_manager.filter(parent=None)
-        elif position in {"first-child", "last-child"} or position == "child":
-            move.parent = relative_to
-            siblings_qs = relative_to.children
-        else:
-            move.parent = relative_to.parent
-            siblings_qs = relative_to.__class__._default_manager.filter(
-                parent=relative_to.parent
-            )
+            node.parent = None
+            node.save()
+        elif relative_to:
+            if position == "before":
+                node.move(relative_to, "left")
+            elif position == "after":
+                node.move(relative_to, "right")
+            elif position == "first-child":
+                node.move(relative_to, "first-child")
+            elif position == "last-child":
+                node.move(relative_to, "last-child")
+            elif position == "child":
+                node.move(relative_to, "last-child")
 
-        try:
-            # All fields of model are not in this form
-            move.full_clean(exclude=[f.name for f in move._meta.get_fields()])
-        except ValidationError as exc:
-            messages.error(
-                self.request,
-                _("Error while validating the new position of '{}'.").format(move),
-            )
-            messages.error(self.request, str(exc))
-            return "error"
-
-        position_field = self.modeladmin.position_field
-
-        if position == "before" and position_field:
-            siblings_qs.filter(**{
-                f"{position_field}__gte": getattr(relative_to, position_field)
-            }).update(**{position_field: F(position_field) + 10})
-            setattr(move, position_field, getattr(relative_to, position_field))
-            move.save()
-
-        elif position == "after" and position_field:
-            siblings_qs.filter(**{
-                f"{position_field}__gt": getattr(relative_to, position_field)
-            }).update(**{position_field: F(position_field) + 10})
-            setattr(move, position_field, getattr(relative_to, position_field) + 10)
-            move.save()
-
-        elif position == "first-child" and position_field:
-            siblings_qs.update(**{position_field: F(position_field) + 10})
-            setattr(move, position_field, 10)
-            move.save()
-
-        elif position == "last-child" and position_field:
-            setattr(
-                move, position_field, 0
-            )  # Let model's save method handle the position
-            move.save()
-
-        elif position in {"child", "root"}:
-            # Parent already set above, just save
-            if position_field and position == "root":
-                setattr(move, position_field, 0)  # Let model handle positioning
-            move.save()
-
-        else:  # pragma: no cover
-            pass
-
-        messages.success(
-            self.request,
-            _("Node '{}' has been moved to its new position.").format(move),
-        )
-        return "ok"
+        return HttpResponse()
 
 
 class AncestorFilter(SimpleListFilter):
