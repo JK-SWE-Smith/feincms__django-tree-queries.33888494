@@ -137,52 +137,6 @@ class TreeAdmin(ModelAdmin):
 
     indented_title.short_description = _("title")
 
-    @admin.display(description=_("move"))
-    def move_column(self, instance):
-        """
-        Show a ``move`` link which leads to a separate page where the move
-        destination may be selected.
-        """
-        positions = (
-            MOVE_POSITIONS if self.position_field else MOVE_POSITIONS_PARENT_ONLY
-        )
-        options = format_html_join(
-            "", '<option value="{}">{}</option>', positions.items()
-        )
-
-        # Add "to root" button for models without controllable positioning
-        # Only show for nodes that aren't already at root level
-        root_button = ""
-        if not self.position_field and instance.parent_id is not None:
-            root_button = format_html(
-                '<button class="move-to-root" type="button" data-pk="{}" title="{}">'
-                '<span class="tree-icon"></span>'
-                "</button>",
-                instance.pk,
-                _("Move '{}' to root level").format(instance),
-            )
-
-        return format_html(
-            """\
-<div class="move-controls">
-<button class="move-cut" type="button" data-pk="{}" title="{}">
-  <span class="tree-icon"></span>
-</button>
-{}
-<select class="move-paste" data-pk="{}" title="{}">
-  <option value="">---</option>
-  {}
-</select>
-</div>
-""",
-            instance.pk,
-            _("Move '{}' to a new location").format(instance),
-            root_button,
-            instance.pk,
-            _("Choose new location"),
-            options,
-        )
-
     def get_urls(self):
         """
         Add our own ``move`` view.
