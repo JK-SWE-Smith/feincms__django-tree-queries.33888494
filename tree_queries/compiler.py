@@ -433,9 +433,9 @@ class TreeCompiler(SQLCompiler):
             # Use optimized path - get the order field for simple CTE
             sibling_order = self.query.get_sibling_order()
             if isinstance(sibling_order, (list, tuple)):
-                order_field = sibling_order[0]
-            else:
                 order_field = sibling_order
+            else:
+                order_field = sibling_order[0]
             params["order_field"] = order_field
             rank_table_params = []
 
