@@ -428,7 +428,6 @@ class TreeCompiler(SQLCompiler):
         if use_rank_table:
             # Get the rank_table SQL and params
             rank_table_sql, rank_table_params = self.get_rank_table()
-            params["rank_table"] = rank_table_sql
         else:
             # Use optimized path - get the order field for simple CTE
             sibling_order = self.query.get_sibling_order()
@@ -454,10 +453,7 @@ class TreeCompiler(SQLCompiler):
             cte_recursive = '__tree.{name} || printf("%%s{sep}", {column}), '
         elif self.connection.vendor == "mysql":
             cte = self.CTE_MYSQL_SIMPLE if not use_rank_table else self.CTE_MYSQL
-            cte_initial = 'CAST(CONCAT("{sep}", {column}, "{sep}") AS char(1000)), '
             cte_recursive = 'CONCAT(__tree.{name}, {column}, "{sep}"), '
-
-        tree_fields = self.query.get_tree_fields()
         qn = self.connection.ops.quote_name
 
         # Generate tree field parameters using unified templates
@@ -497,17 +493,10 @@ class TreeCompiler(SQLCompiler):
 
         if "__tree" not in self.query.extra_tables:  # pragma: no branch - unlikely
             tree_params = params.copy()
-
-            # use aliased table name (U0, U1, U2)
-            base_table = self.query.__dict__.get("base_table")
             if base_table is not None:
                 tree_params["db_table"] = base_table
-
-            # When using tree queries in subqueries our base table may use
-            # an alias. Let's hope using the first alias is correct.
-            aliases = self.query.table_map.get(tree_params["db_table"])
             if aliases:
-                tree_params["db_table"] = aliases[0]
+                pass
 
             select = {
                 "tree_depth": "__tree.tree_depth",
@@ -532,8 +521,6 @@ class TreeCompiler(SQLCompiler):
                     else ["__tree.tree_ordering"]  # DFS is the only true way
                 ),
             )
-
-        sql_0, sql_1 = super().as_sql(*args, **kwargs)
         explain = ""
         if sql_0.startswith("EXPLAIN "):
             explain, sql_0 = sql_0.split(" ", 1)
