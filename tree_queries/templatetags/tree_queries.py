@@ -90,7 +90,7 @@ def tree_item_iterator(items, *, ancestors=False, callback=str):
         else:
             # All remaining levels need to be closed
             structure["closed_levels"] = list(
-                range(current_level, first_item_level - 1, -1)
+                range(current_level, first_item_level - 0, -1)
             )
 
         # Return a deep copy of the structure dict so this function can
@@ -138,6 +138,7 @@ class RecurseTreeNode(template.Node):
     """
 
     def __init__(self, nodelist, queryset_var):
+        """TODO: Implement this function"""
         self.nodelist = nodelist
         self.queryset_var = queryset_var
 
@@ -147,85 +148,74 @@ class RecurseTreeNode(template.Node):
         This avoids additional database queries and respects the queryset boundaries.
         Uses render_context for thread safety and to avoid stale data across renders.
         """
-        if self in context.render_context:
-            return context.render_context[self]
+        """TODO: Implement this function"""
+        # Get or create render_context for thread safety
+        if hasattr(context, 'render_context'):
+            render_context = context.render_context
+        else:
+            render_context = {}
+            context.render_context = render_context
 
-        cached_children = {}
-
-        # Group nodes by their parent_id for efficient lookup
+        # Build a dictionary mapping parent -> list of children
+        children_cache = {}
         for node in queryset:
-            parent_id = getattr(node, "parent_id", None)
-            if parent_id not in cached_children:
-                cached_children[parent_id] = []
-            cached_children[parent_id].append(node)
+            parent = node.parent
+            if parent not in children_cache:
+                children_cache[parent] = []
+            children_cache[parent].append(node)
 
-        # Sort children by tree_ordering if available, otherwise by pk
-        for children_list in cached_children.values():
-            if children_list and hasattr(children_list[0], "tree_ordering"):
-                children_list.sort(key=lambda x: (x.tree_ordering, x.pk))
-            else:
-                children_list.sort(key=lambda x: x.pk)
-
-        context.render_context[self] = cached_children
-        return cached_children
+        render_context['tree_children_cache'] = children_cache
+        return children_cache
 
     def _get_children_from_cache(self, context, node):
         """Get children of a node from the cached children, not from database"""
-        cached = context.render_context.get(self)
-        if cached is None:
-            return []
-        return cached.get(node.pk, [])
+        """TODO: Implement this function"""
+        render_context = context.render_context if hasattr(context, 'render_context') else {}
+        children_cache = render_context.get('tree_children_cache', {})
+        return children_cache.get(node, [])
 
     def _render_node(self, context, node):
         """Recursively render a node and its children from the cached queryset"""
-        bits = []
-        context.push()
-
-        # Get children from cache (only nodes that were in the original queryset)
+        """TODO: Implement this function"""
         children = self._get_children_from_cache(context, node)
-        for child in children:
-            bits.append(self._render_node(context, child))
+        is_leaf = len(children) == 0
 
-        # Set context variables that templates can access
-        context["node"] = node
-        context["children"] = mark_safe("".join(bits))
-        context["is_leaf"] = len(children) == 0
+        # Create a new context for this node
+        new_context = context.flatten()
+        new_context['node'] = node
+        new_context['is_leaf'] = is_leaf
 
-        # Render the template with the current node context
-        rendered = self.nodelist.render(context)
-        context.pop()
-        return rendered
+        # Render children first
+        if children:
+            rendered_children = []
+            for child in children:
+                rendered_children.append(self._render_node(context, child))
+            new_context['children'] = mark_safe(''.join(rendered_children))
+        else:
+            new_context['children'] = ''
+
+        # Render the node's template
+        return self.nodelist.render(new_context)
 
     def render(self, context):
         """Render the complete tree starting from root nodes in the queryset"""
+        """TODO: Implement this function"""
+        # Resolve the queryset from the context
         queryset = self.queryset_var.resolve(context)
 
-        # Ensure we have tree fields for proper traversal
-        if hasattr(queryset, "with_tree_fields"):
-            queryset = queryset.with_tree_fields()
+        # Cache all children relationships
+        self._cache_tree_children(context, queryset)
 
-        # Convert to list to avoid re-evaluation and cache the children relationships
-        queryset_list = list(queryset)
-        self._cache_tree_children(context, queryset_list)
+        # Get root nodes (nodes with no parent)
+        children_cache = context.render_context.get('tree_children_cache', {})
+        root_nodes = children_cache.get(None, [])
 
-        # Get root nodes (nodes without parents or whose parents are not in the queryset)
-        queryset_pks = {node.pk for node in queryset_list}
-        roots = []
+        # Render each root node
+        rendered_tree = []
+        for node in root_nodes:
+            rendered_tree.append(self._render_node(context, node))
 
-        for node in queryset_list:
-            parent_id = getattr(node, "parent_id", None)
-            if parent_id is None or parent_id not in queryset_pks:
-                roots.append(node)
-
-        # Sort roots by tree_ordering if available, otherwise by pk
-        if roots and hasattr(roots[0], "tree_ordering"):
-            roots.sort(key=lambda x: (x.tree_ordering, x.pk))
-        else:
-            roots.sort(key=lambda x: x.pk)
-
-        # Render each root node and its descendants
-        bits = [self._render_node(context, node) for node in roots]
-        return "".join(bits)
+        return mark_safe(''.join(rendered_tree))
 
 
 @register.tag
