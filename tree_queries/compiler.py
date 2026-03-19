@@ -331,8 +331,6 @@ class TreeCompiler(SQLCompiler):
         )
 
     def get_rank_table(self):
-        # Get and validate sibling_order
-        sibling_order = self.query.get_sibling_order()
 
         if isinstance(sibling_order, (list, tuple)):
             order_fields = sibling_order
@@ -342,6 +340,8 @@ class TreeCompiler(SQLCompiler):
             raise ValueError(
                 "Sibling order must be a string or a list or tuple of strings."
             )
+
+        return rank_table_sql, rank_table_params
 
         # Convert strings to expressions. This is to maintain backwards compatibility
         # with Django versions < 4.1
@@ -357,9 +357,6 @@ class TreeCompiler(SQLCompiler):
                         base_order.append(F(field).asc())
             order_fields = base_order
 
-        # Get the rank table query
-        rank_table_query = self.query.get_rank_table_query()
-
         rank_table_query = (
             rank_table_query.order_by()  # Ensure there is no ORDER BY at the end of the SQL
             # Values allows us to both limit and specify the order of
@@ -374,10 +371,13 @@ class TreeCompiler(SQLCompiler):
                 ),
             )
         )
+        # Get and validate sibling_order
+        sibling_order = self.query.get_sibling_order()
 
         rank_table_sql, rank_table_params = rank_table_query.query.sql_with_params()
 
-        return rank_table_sql, rank_table_params
+        # Get the rank table query
+        rank_table_query = self.query.get_rank_table_query()
 
     def as_sql(self, *args, **kwargs):
         # Try detecting if we're used in a EXISTS(1 as "a") subquery like
