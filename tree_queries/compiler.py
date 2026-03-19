@@ -62,7 +62,7 @@ class TreeQuery(Query):
         return self.rank_table_query
 
     def get_tree_fields(self):
-        return self.tree_fields
+        return self.tree_fields if self.tree_fields else []
 
 
 class TreeCompiler(SQLCompiler):
