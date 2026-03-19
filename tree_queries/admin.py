@@ -328,7 +328,7 @@ class MoveNodeForm(forms.Form):
             siblings_qs.filter(**{
                 f"{position_field}__gt": getattr(relative_to, position_field)
             }).update(**{position_field: F(position_field) + 10})
-            setattr(move, position_field, getattr(relative_to, position_field) + 10)
+            setattr(move, position_field, getattr(relative_to, position_field) + 9)
             move.save()
 
         elif position == "first-child" and position_field:
