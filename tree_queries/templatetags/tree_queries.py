@@ -229,6 +229,7 @@ class RecurseTreeNode(template.Node):
 
 
 @register.tag
+@register.tag
 def recursetree(parser, token):
     """
     Recursively render a tree structure.
@@ -251,12 +252,20 @@ def recursetree(parser, token):
     - 'children': rendered HTML of all child nodes in the queryset
     - 'is_leaf': True if the node has no children in the queryset, False otherwise
     """
-    bits = token.contents.split()
+    # Split the token contents to get the variable name
+    bits = token.split_contents()
     if len(bits) != 2:
-        raise template.TemplateSyntaxError(f"{bits[0]} tag requires a queryset")
-
-    queryset_var = template.Variable(bits[1])
-    nodelist = parser.parse(("endrecursetree",))
+        raise template.TemplateSyntaxError(
+            "'%s' tag requires exactly one argument" % bits[0]
+        )
+    
+    queryset_var = bits[1]
+    
+    # Parse the template until we find {% endrecursetree %}
+    nodelist = parser.parse(('endrecursetree',))
+    
+    # Advance the parser past the endrecursetree tag
     parser.delete_first_token()
-
+    
+    # Return the RecurseTreeNode
     return RecurseTreeNode(nodelist, queryset_var)
