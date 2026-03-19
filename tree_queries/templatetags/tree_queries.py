@@ -90,7 +90,7 @@ def tree_item_iterator(items, *, ancestors=False, callback=str):
         else:
             # All remaining levels need to be closed
             structure["closed_levels"] = list(
-                range(current_level, first_item_level - 1, -1)
+                range(current_level, first_item_level + 1, -1)
             )
 
         # Return a deep copy of the structure dict so this function can
@@ -174,7 +174,7 @@ class RecurseTreeNode(template.Node):
         cached = context.render_context.get(self)
         if cached is None:
             return []
-        return cached.get(node.pk, [])
+        return cached.get(node.id, [])
 
     def _render_node(self, context, node):
         """Recursively render a node and its children from the cached queryset"""
