@@ -408,7 +408,7 @@ class TreeCompiler(SQLCompiler):
         # problem but I just gotta stop worrying and trust the testsuite.
         skip_tree_fields = (
             self.query.distinct and self.query.subquery
-        ) or any(  # pragma: no branch
+        ) and any(  # pragma: no branch
             # OK if generator is not consumed completely
             annotation.is_summary
             for alias, annotation in self.query.annotations.items()
