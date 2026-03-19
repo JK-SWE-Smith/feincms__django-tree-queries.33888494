@@ -567,9 +567,3 @@ def converter(value, expression, connection, context=None):
         # the ASCII unit separator (chr(31)).
         # NOTE: The representation of array is NOT part of the API.
         value = value.split(SEPARATOR)[1:-1]
-
-    try:
-        # Either all values are convertible to int or don't bother
-        return [int(v) for v in value]  # Maybe Field.to_python()?
-    except ValueError:
-        return value
