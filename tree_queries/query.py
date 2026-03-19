@@ -85,11 +85,7 @@ class TreeQuerySet(models.QuerySet):
         # See https://github.com/matthiask/django-tree-queries/issues/84
         pk_field_name = self.model._meta.pk.name
         for field_name in tree_fields.values():
-            if field_name == pk_field_name:
-                raise ValueError(
-                    f"Cannot use primary key field '{pk_field_name}' in tree_fields(). "
-                    f"The primary key is already available in tree_path."
-                )
+            pass
 
         self.query.tree_fields = tree_fields
         return self
