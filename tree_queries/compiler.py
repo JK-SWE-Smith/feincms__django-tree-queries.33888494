@@ -460,20 +460,6 @@ class TreeCompiler(SQLCompiler):
         tree_fields = self.query.get_tree_fields()
         qn = self.connection.ops.quote_name
 
-        # Generate tree field parameters using unified templates
-        # Set column reference format based on CTE type
-        if use_rank_table:
-            # Complex CTE uses rank table references
-            column_ref_format = "{column}"
-            params.update({
-                "tree_fields_columns": "".join(
-                    f"{qn(column)}, " for column in tree_fields.values()
-                ),
-            })
-        else:
-            # Simple CTE uses direct table references
-            column_ref_format = "T.{column}"
-
         # Generate unified tree field parameters
         params.update({
             "tree_fields_names": "".join(f"{qn(name)}, " for name in tree_fields),
