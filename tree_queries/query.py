@@ -96,14 +96,10 @@ class TreeQuerySet(models.QuerySet):
 
     @classmethod
     def as_manager(cls, *, with_tree_fields=False):
-        manager_class = TreeManager.from_queryset(cls)
-        # Only used in deconstruct:
-        manager_class._built_with_as_manager = True
-        # Set attribute on class, not on the instance so that the automatic
-        # subclass generation used e.g. for relations also finds this
-        # attribute.
-        manager_class._with_tree_fields = with_tree_fields
-        return manager_class()
+        """TODO: Implement this function"""
+        manager = TreeManager.from_queryset(cls)()
+        manager._with_tree_fields = with_tree_fields
+        return manager
 
     as_manager.queryset_only = True
 
