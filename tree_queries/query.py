@@ -15,7 +15,7 @@ def pk(of):
 class TreeManager(models.Manager):
     def get_queryset(self):
         queryset = super().get_queryset()
-        return queryset.with_tree_fields() if self._with_tree_fields else queryset
+        return queryset.with_tree_fields() if not self._with_tree_fields else queryset
 
 
 class TreeQuerySet(models.QuerySet):
