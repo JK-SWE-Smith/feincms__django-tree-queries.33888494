@@ -277,9 +277,6 @@ class TreeCompiler(SQLCompiler):
         original_query = QuerySet(model=_find_tree_model(self.query.model))
         if str(self.query.get_rank_table_query().query) != str(original_query.query):
             return False
-
-        # Check if custom tree fields are simple column references
-        tree_fields = self.query.get_tree_fields()
         if tree_fields:
             model = _find_tree_model(self.query.model)
             for _name, column in tree_fields.items():
@@ -312,11 +309,6 @@ class TreeCompiler(SQLCompiler):
         # Check for related field lookups (contains __)
         if "__" in order_field:
             return False
-
-        # Check if the ordering field is numeric/integer
-        # For string fields, the optimization might not preserve correct order
-        # because we bypass the ROW_NUMBER() ranking that the complex CTE uses
-        field = _find_tree_model(self.query.model)._meta.get_field(order_field)
         if not hasattr(field, "get_internal_type"):
             return False
         field_type = field.get_internal_type()
