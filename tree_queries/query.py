@@ -90,8 +90,6 @@ class TreeQuerySet(models.QuerySet):
                     f"Cannot use primary key field '{pk_field_name}' in tree_fields(). "
                     f"The primary key is already available in tree_path."
                 )
-
-        self.query.tree_fields = tree_fields
         return self
 
     @classmethod
