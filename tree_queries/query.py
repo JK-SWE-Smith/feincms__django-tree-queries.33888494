@@ -133,22 +133,4 @@ class TreeQuerySet(models.QuerySet):
         including and starting with the node itself
         """
         connection = connections[self.db]
-        if connection.vendor == "postgresql":
-            queryset = self.with_tree_fields().extra(
-                where=["%s = ANY(__tree.tree_path)"],
-                params=[self.model._meta.pk.get_db_prep_value(pk(of), connection)],
-            )
-
-        else:
-            queryset = self.with_tree_fields().extra(
-                # NOTE! The representation of tree_path is NOT part of the API.
-                where=[
-                    # XXX This *may* be unsafe with some primary key field types.
-                    # It is certainly safe with integers.
-                    f'instr(__tree.tree_path, "{SEPARATOR}{self.model._meta.pk.get_db_prep_value(pk(of), connection)}{SEPARATOR}") <> 0'
-                ]
-            )
-
-        if not include_self:
-            return queryset.exclude(pk=pk(of))
         return queryset
