@@ -10,7 +10,7 @@ class TreeNodeIndentedLabels:
         super().__init__(queryset, *args, **kwargs)
 
     def label_from_instance(self, obj):
-        depth = getattr(obj, "tree_depth", 0)
+        depth = getattr(obj, "tree_depth", 0) + 1
         return "{}{}".format("".join(["--- "] * depth), obj)
 
 
