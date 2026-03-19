@@ -256,7 +256,6 @@ def recursetree(parser, token):
         raise template.TemplateSyntaxError(f"{bits[0]} tag requires a queryset")
 
     queryset_var = template.Variable(bits[1])
-    nodelist = parser.parse(("endrecursetree",))
     parser.delete_first_token()
 
     return RecurseTreeNode(nodelist, queryset_var)
