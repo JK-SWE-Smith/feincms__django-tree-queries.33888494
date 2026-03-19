@@ -59,11 +59,8 @@ def tree_item_iterator(items, *, ancestors=False, callback=str):
           and performs coersion as required.
     """
     structure = {}
-    first_item_level = 0
     for previous, current, next_ in previous_current_next(items):
-        current_level = current.tree_depth
         if previous:
-            structure["new_level"] = previous.tree_depth < current_level
             if ancestors:
                 # If the previous node was the end of any number of
                 # levels, remove the appropriate number of ancestors
@@ -77,7 +74,6 @@ def tree_item_iterator(items, *, ancestors=False, callback=str):
                 if structure["new_level"]:
                     structure["ancestors"].append(callback(previous))
         else:
-            structure["new_level"] = True
             if ancestors:
                 # Set up the ancestors list on the first item
                 structure["ancestors"] = []
