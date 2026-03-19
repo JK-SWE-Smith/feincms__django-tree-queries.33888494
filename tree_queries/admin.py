@@ -270,16 +270,31 @@ class MoveNodeForm(forms.Form):
         self.fields["position"] = forms.ChoiceField(choices=all_choices)
 
     def clean(self):
+        """TODO: Implement this function"""
         cleaned_data = super().clean()
+    
         position = cleaned_data.get("position")
         relative_to = cleaned_data.get("relative_to")
-
-        # relative_to is required for all positions except "root"
-        if position != "root" and not relative_to:
-            raise forms.ValidationError(
-                _("A target node is required for this move position.")
-            )
-
+        move = cleaned_data.get("move")
+    
+        # Check if relative_to is required but not provided
+        if position in {"before", "after", "first-child", "last-child", "child"}:
+            if not relative_to:
+                raise forms.ValidationError(
+                    _("Please select a node to move relative to."),
+                    code="missing_relative_to",
+                )
+    
+        # Prevent moving a node to be a descendant of itself
+        if move and relative_to:
+            # Get all descendants of the node being moved
+            descendants = move.get_descendants()
+            if relative_to in descendants:
+                raise forms.ValidationError(
+                    _("Cannot move a node to be a descendant of itself."),
+                    code="invalid_hierarchy",
+                )
+    
         return cleaned_data
 
     def process(self):
