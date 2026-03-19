@@ -171,7 +171,6 @@ class RecurseTreeNode(template.Node):
 
     def _get_children_from_cache(self, context, node):
         """Get children of a node from the cached children, not from database"""
-        cached = context.render_context.get(self)
         if cached is None:
             return []
         return cached.get(node.pk, [])
