@@ -58,45 +58,77 @@ def tree_item_iterator(items, *, ancestors=False, callback=str):
           optional ``callback`` function which takes a single argument
           and performs coersion as required.
     """
-    structure = {}
-    first_item_level = 0
-    for previous, current, next_ in previous_current_next(items):
-        current_level = current.tree_depth
-        if previous:
-            structure["new_level"] = previous.tree_depth < current_level
-            if ancestors:
-                # If the previous node was the end of any number of
-                # levels, remove the appropriate number of ancestors
-                # from the list.
-                if structure["closed_levels"]:
-                    structure["ancestors"] = structure["ancestors"][
-                        : -len(structure["closed_levels"])
-                    ]
-                # If the current node is the start of a new level, add its
-                # parent to the ancestors list.
-                if structure["new_level"]:
-                    structure["ancestors"].append(callback(previous))
+    items = list(items)
+    
+    if not items:
+        return
+    
+    # Build a mapping of pk to item for efficient lookup
+    pk_to_item = {item.pk: item for item in items}
+    
+    # Calculate level (depth) and ancestors for each item
+    # We need to traverse up the parent chain to find ancestors
+    item_info = {}
+    
+    for item in items:
+        ancestors_list = []
+        current = item
+        visited = set()  # Prevent infinite loops in case of circular references
+        
+        while True:
+            parent_id = getattr(current, 'parent_id', None)
+            if parent_id is None:
+                break
+            if parent_id in visited:
+                break  # Cycle detected
+            visited.add(parent_id)
+            parent = pk_to_item.get(parent_id)
+            if parent is None:
+                # Parent not in the provided queryset, treat as root
+                break
+            ancestors_list.insert(0, parent)
+            current = parent
+        
+        item_info[item.pk] = {
+            'ancestors': ancestors_list,
+            'level': len(ancestors_list)
+        }
+    
+    # Iterate using previous_current_next to get prev, current, next triples
+    for prev, current, next_item in previous_current_next(items):
+        current_info = item_info[current.pk]
+        current_level = current_info['level']
+        
+        # Determine new_level: True if this is the first item or if we're going deeper
+        if prev is None:
+            new_level = True
         else:
-            structure["new_level"] = True
-            if ancestors:
-                # Set up the ancestors list on the first item
-                structure["ancestors"] = []
-
-            first_item_level = current_level
-        if next_:
-            structure["closed_levels"] = list(
-                range(current_level, next_.tree_depth, -1)
-            )
+            prev_info = item_info[prev.pk]
+            new_level = current_level > prev_info['level']
+        
+        # Determine closed_levels: which levels end after the current item
+        if next_item is None:
+            # End of list, close all levels from current_level + 1 down to 0
+            closed_levels = list(range(current_level + 1))
         else:
-            # All remaining levels need to be closed
-            structure["closed_levels"] = list(
-                range(current_level, first_item_level - 1, -1)
-            )
-
-        # Return a deep copy of the structure dict so this function can
-        # be used in situations where the iterator is consumed
-        # immediately.
-        yield current, copy.deepcopy(structure)
+            next_info = item_info[next_item.pk]
+            next_level = next_info['level']
+            if next_level < current_level:
+                # Going up in the tree, close levels from next_level + 1 to current_level
+                closed_levels = list(range(next_level + 1, current_level + 1))
+            else:
+                # Staying at same level or going deeper, no levels closed
+                closed_levels = []
+        
+        result = {
+            'new_level': new_level,
+            'closed_levels': closed_levels
+        }
+        
+        if ancestors:
+            result['ancestors'] = [callback(a) for a in current_info['ancestors']]
+        
+        yield (current, result)
 
 
 @register.filter
