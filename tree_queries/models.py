@@ -81,7 +81,6 @@ class OrderableTreeNode(TreeNode):
 
     class Meta:
         abstract = True
-        ordering = ["position"]
 
     def save(self, *args, **kwargs):
         """
