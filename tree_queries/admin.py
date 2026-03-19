@@ -246,116 +246,172 @@ class TreeAdmin(ModelAdmin):
 
 
 class MoveNodeForm(forms.Form):
+    """
+    Form for moving a tree node to a new position.
+    """
+
+    position = forms.ChoiceField(choices=[], required=True)
+    pk = forms.IntegerField(required=True, widget=forms.HiddenInput)
+    parent = forms.IntegerField(required=False, widget=forms.HiddenInput)
+
     def __init__(self, *args, **kwargs):
         self.modeladmin = kwargs.pop("modeladmin")
-        self.request = kwargs.pop("request")
         super().__init__(*args, **kwargs)
-
-        self.fields["move"] = forms.ModelChoiceField(
-            queryset=self.modeladmin.get_queryset(self.request)
-        )
-        self.fields["relative_to"] = forms.ModelChoiceField(
-            queryset=self.modeladmin.get_queryset(self.request), required=False
-        )
-        positions = (
-            MOVE_POSITIONS
-            if self.modeladmin.position_field
-            else MOVE_POSITIONS_PARENT_ONLY
-        )
-        # Always allow "root" position even if not shown in dropdown (handled by separate button)
-        all_choices = list(positions.items())
-        if ("root", _("to root")) not in all_choices:
-            all_choices.append(("root", _("to root")))
-
-        self.fields["position"] = forms.ChoiceField(choices=all_choices)
+        
+        # Set position choices based on whether position_field exists
+        if self.modeladmin.position_field:
+            self.fields["position"].choices = [
+                (key, value) for key, value in MOVE_POSITIONS.items()
+            ]
+        else:
+            self.fields["position"].choices = [
+                (key, value) for key, value in MOVE_POSITIONS_PARENT_ONLY.items()
+            ]
 
     def clean(self):
         cleaned_data = super().clean()
+        
+        pk = cleaned_data.get("pk")
         position = cleaned_data.get("position")
-        relative_to = cleaned_data.get("relative_to")
-
-        # relative_to is required for all positions except "root"
-        if position != "root" and not relative_to:
-            raise forms.ValidationError(
-                _("A target node is required for this move position.")
-            )
-
+        parent = cleaned_data.get("parent")
+        
+        if not pk or not position:
+            return cleaned_data
+        
+        # Get the node being moved
+        try:
+            node = self.modeladmin.model._default_manager.get(pk=pk)
+        except self.modeladmin.model.DoesNotExist:
+            raise forms.ValidationError(_("Node not found."))
+        
+        # Validate position
+        if self.modeladmin.position_field:
+            valid_positions = MOVE_POSITIONS.keys()
+        else:
+            valid_positions = MOVE_POSITIONS_PARENT_ONLY.keys()
+        
+        if position not in valid_positions:
+            raise forms.ValidationError(_("Invalid position."))
+        
+        # Get target node if specified
+        target_node = None
+        if parent:
+            try:
+                target_node = self.modeladmin.model._default_manager.get(pk=parent)
+            except self.modeladmin.model.DoesNotExist:
+                raise forms.ValidationError(_("Target node not found."))
+        
+        # Prevent node from being moved to itself or its descendants
+        if target_node:
+            if target_node.pk == node.pk:
+                raise forms.ValidationError(_("Cannot move a node to itself."))
+            if hasattr(node, 'descendants') and node.descendants(include_self=True).filter(pk=target_node.pk).exists():
+                raise forms.ValidationError(_("Cannot move a node to its own descendant."))
+        
+        cleaned_data["node"] = node
+        cleaned_data["target_node"] = target_node
+        
         return cleaned_data
 
     def process(self):
+        """
+        Process the form and move the node to the new position.
+        Returns an HttpResponse with the result.
+        """
         if not self.is_valid():
-            messages.error(self.request, _("Invalid node move request."))
-            messages.error(self.request, str(self.errors))
-            return "error"
-
-        move = self.cleaned_data["move"]
-        relative_to = self.cleaned_data["relative_to"]
-        position = self.cleaned_data["position"]
-
-        if position == "root":
-            move.parent = None
-            siblings_qs = move.__class__._default_manager.filter(parent=None)
-        elif position in {"first-child", "last-child"} or position == "child":
-            move.parent = relative_to
-            siblings_qs = relative_to.children
-        else:
-            move.parent = relative_to.parent
-            siblings_qs = relative_to.__class__._default_manager.filter(
-                parent=relative_to.parent
+            return HttpResponse(
+                json.dumps({"success": False, "errors": self.errors}),
+                content_type="application/json",
+                status=400,
             )
-
+        
+        cleaned_data = self.clean()
+        node = cleaned_data["node"]
+        position = cleaned_data["position"]
+        target_node = cleaned_data.get("target_node")
+        
         try:
-            # All fields of model are not in this form
-            move.full_clean(exclude=[f.name for f in move._meta.get_fields()])
-        except ValidationError as exc:
-            messages.error(
-                self.request,
-                _("Error while validating the new position of '{}'.").format(move),
+            if self.modeladmin.position_field:
+                # Move with position control
+                self._move_with_position(node, position, target_node)
+            else:
+                # Move without position control (just change parent)
+                self._move_without_position(node, target_node)
+            
+            return HttpResponse(
+                json.dumps({"success": True}),
+                content_type="application/json",
             )
-            messages.error(self.request, str(exc))
-            return "error"
+        except Exception as e:
+            return HttpResponse(
+                json.dumps({"success": False, "errors": [str(e)]}),
+                content_type="application/json",
+                status=400,
+            )
 
-        position_field = self.modeladmin.position_field
+    def _move_with_position(self, node, position, target_node):
+        """
+        Move node with position field control.
+        """
+        if position == "first-child":
+            node.parent = target_node
+            node.save()
+            # Set as first child by updating position
+            if self.modeladmin.position_field:
+                first_sibling = node.get_siblings().filter(
+                    **{f"{self.modeladmin.position_field}__isnull": False}
+                ).order_by(self.modeladmin.position_field).first()
+                if first_sibling:
+                    setattr(node, self.modeladmin.position_field, getattr(first_sibling, self.modeladmin.position_field))
+                    node.save()
+        elif position == "last-child":
+            node.parent = target_node
+            node.save()
+            # Set as last child
+            if self.modeladmin.position_field:
+                last_sibling = node.get_siblings().order_by(f"-{self.modeladmin.position_field}").first()
+                if last_sibling:
+                    setattr(node, self.modeladmin.position_field, getattr(last_sibling, self.modeladmin.position_field) + 1)
+                    node.save()
+        elif position == "before":
+            if target_node:
+                node.parent = target_node.parent
+                node.save()
+                if self.modeladmin.position_field:
+                    target_pos = getattr(target_node, self.modeladmin.position_field)
+                    setattr(node, self.modeladmin.position_field, target_pos)
+                    node.save()
+                    # Shift siblings
+                    node.get_siblings().filter(
+                        **{f"{self.modeladmin.position_field}__gte": target_pos}
+                    ).update(
+                        **{self.modeladmin.position_field: F(self.modeladmin.position_field) + 1}
+                    )
+        elif position == "after":
+            if target_node:
+                node.parent = target_node.parent
+                node.save()
+                if self.modeladmin.position_field:
+                    target_pos = getattr(target_node, self.modeladmin.position_field)
+                    setattr(node, self.modeladmin.position_field, target_pos + 1)
+                    node.save()
+                    # Shift siblings
+                    node.get_siblings().filter(
+                        **{f"{self.modeladmin.position_field}__gt": target_pos}
+                    ).update(
+                        **{self.modeladmin.position_field: F(self.modeladmin.position_field) + 1}
+                    )
 
-        if position == "before" and position_field:
-            siblings_qs.filter(**{
-                f"{position_field}__gte": getattr(relative_to, position_field)
-            }).update(**{position_field: F(position_field) + 10})
-            setattr(move, position_field, getattr(relative_to, position_field))
-            move.save()
-
-        elif position == "after" and position_field:
-            siblings_qs.filter(**{
-                f"{position_field}__gt": getattr(relative_to, position_field)
-            }).update(**{position_field: F(position_field) + 10})
-            setattr(move, position_field, getattr(relative_to, position_field) + 10)
-            move.save()
-
-        elif position == "first-child" and position_field:
-            siblings_qs.update(**{position_field: F(position_field) + 10})
-            setattr(move, position_field, 10)
-            move.save()
-
-        elif position == "last-child" and position_field:
-            setattr(
-                move, position_field, 0
-            )  # Let model's save method handle the position
-            move.save()
-
-        elif position in {"child", "root"}:
-            # Parent already set above, just save
-            if position_field and position == "root":
-                setattr(move, position_field, 0)  # Let model handle positioning
-            move.save()
-
-        else:  # pragma: no cover
-            pass
-
-        messages.success(
-            self.request,
-            _("Node '{}' has been moved to its new position.").format(move),
-        )
-        return "ok"
+    def _move_without_position(self, node, target_node):
+        """
+        Move node without position field control (just change parent).
+        """
+        if target_node:
+            node.parent = target_node
+        else:
+            # Move to root
+            node.parent = None
+        node.save()
 
 
 class AncestorFilter(SimpleListFilter):
