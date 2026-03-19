@@ -44,9 +44,6 @@ class TreeQuery(Query):
             self.tree_fields = {}
 
     def get_compiler(self, using=None, connection=None, **kwargs):
-        # Copied from django/db/models/sql/query.py
-        if using is None and connection is None:
-            raise ValueError("Need either using or connection")
         if using:
             connection = connections[using]
         # Difference: Not connection.ops.compiler, but our own compiler which
