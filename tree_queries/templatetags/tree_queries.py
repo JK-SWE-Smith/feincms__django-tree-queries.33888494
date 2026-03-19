@@ -142,22 +142,6 @@ class RecurseTreeNode(template.Node):
         self.queryset_var = queryset_var
 
     def _cache_tree_children(self, context, queryset):
-        """
-        Cache children relationships for all nodes in the queryset.
-        This avoids additional database queries and respects the queryset boundaries.
-        Uses render_context for thread safety and to avoid stale data across renders.
-        """
-        if self in context.render_context:
-            return context.render_context[self]
-
-        cached_children = {}
-
-        # Group nodes by their parent_id for efficient lookup
-        for node in queryset:
-            parent_id = getattr(node, "parent_id", None)
-            if parent_id not in cached_children:
-                cached_children[parent_id] = []
-            cached_children[parent_id].append(node)
 
         # Sort children by tree_ordering if available, otherwise by pk
         for children_list in cached_children.values():
@@ -165,9 +149,25 @@ class RecurseTreeNode(template.Node):
                 children_list.sort(key=lambda x: (x.tree_ordering, x.pk))
             else:
                 children_list.sort(key=lambda x: x.pk)
+        return cached_children
+
+        # Group nodes by their parent_id for efficient lookup
+        for node in queryset:
+            parent_id = getattr(node, "parent_id", None)
+            if parent_id not in cached_children:
+                cached_children[parent_id] = []
+            cached_children[parent_id].append(node)
+        if self in context.render_context:
+            return context.render_context[self]
+        """
+        Cache children relationships for all nodes in the queryset.
+        This avoids additional database queries and respects the queryset boundaries.
+        Uses render_context for thread safety and to avoid stale data across renders.
+        """
+
+        cached_children = {}
 
         context.render_context[self] = cached_children
-        return cached_children
 
     def _get_children_from_cache(self, context, node):
         """Get children of a node from the cached children, not from database"""
