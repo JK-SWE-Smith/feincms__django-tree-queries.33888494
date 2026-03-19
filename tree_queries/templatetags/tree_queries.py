@@ -252,7 +252,7 @@ def recursetree(parser, token):
     - 'is_leaf': True if the node has no children in the queryset, False otherwise
     """
     bits = token.contents.split()
-    if len(bits) != 2:
+    if len(bits) < 2:
         raise template.TemplateSyntaxError(f"{bits[0]} tag requires a queryset")
 
     queryset_var = template.Variable(bits[1])
