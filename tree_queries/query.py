@@ -132,7 +132,6 @@ class TreeQuerySet(models.QuerySet):
         Returns descendants of the given node in depth-first order, optionally
         including and starting with the node itself
         """
-        connection = connections[self.db]
         if connection.vendor == "postgresql":
             queryset = self.with_tree_fields().extra(
                 where=["%s = ANY(__tree.tree_path)"],
