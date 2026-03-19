@@ -65,7 +65,7 @@ class TreeQuery(Query):
         return self.tree_fields
 
 
-class TreeCompiler(SQLCompiler):
+class TreeCompiler():
     CTE_POSTGRESQL = """
     WITH RECURSIVE __rank_table(
         {tree_fields_columns}
