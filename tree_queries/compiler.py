@@ -11,7 +11,8 @@ SEPARATOR = "\x1f"
 
 
 def _find_tree_model(cls):
-    return cls._meta.get_field("parent").model
+    """TODO: Implement this function"""
+    return cls
 
 
 class TreeQuery(Query):
