@@ -8,16 +8,10 @@ from tree_queries.query import TreeQuerySet
 
 
 class TreeNode(models.Model):
-    parent = TreeNodeForeignKey(
-        "self",
-        blank=True,
-        null=True,
-        on_delete=models.CASCADE,
-        verbose_name=_("parent"),
-        related_name="children",
-    )
-
+    parent = TreeNodeForeignKey('self', blank=True, null=True, on_delete=
+        models.CASCADE, verbose_name=_('parent'), related_name='children')
     objects = TreeQuerySet.as_manager()
+
 
     class Meta:
         abstract = True
@@ -28,7 +22,9 @@ class TreeNode(models.Model):
 
         See ``TreeQuerySet.ancestors`` for details and optional arguments.
         """
-        return self.__class__._default_manager.ancestors(self, **kwargs)
+        if self.pk is None:
+            return self.__class__.objects.none()
+        return self.__class__.objects.ancestors(self, **kwargs)
 
     def descendants(self, **kwargs):
         """
@@ -36,25 +32,31 @@ class TreeNode(models.Model):
 
         See ``TreeQuerySet.descendants`` for details and optional arguments.
         """
-        return self.__class__._default_manager.descendants(self, **kwargs)
+        if self.pk is None:
+            return self.__class__.objects.none()
+        return self.__class__.objects.descendants(self, **kwargs)
 
     def clean(self):
         """
         Raises a validation error if saving this instance would result in loops
         in the tree structure
         """
-        super().clean()
-        if (
-            self.parent_id
-            and self.pk
-            and (
-                self.__class__._default_manager
-                .ancestors(self.parent_id, include_self=True)
-                .filter(pk=self.pk)
-                .exists()
-            )
-        ):
-            raise ValidationError(_("A node cannot be made a descendant of itself."))
+        if self.parent_id is not None:
+            # Check if setting parent to self would create a loop
+            if self.pk is not None and self.parent_id == self.pk:
+                raise ValidationError(
+                    _('A node cannot be its own parent.')
+                )
+
+            # Check if the parent is already a descendant of this node
+            # (which would create a loop)
+            if self.pk is not None:
+                if self.__class__.objects.descendants(self).filter(
+                    pk=self.parent_id
+                ).exists():
+                    raise ValidationError(
+                        _('Cannot set parent to a descendant of this node.')
+                    )
 
 
 class OrderableTreeNode(TreeNode):
