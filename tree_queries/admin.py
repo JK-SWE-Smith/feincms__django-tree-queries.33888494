@@ -245,7 +245,7 @@ class TreeAdmin(ModelAdmin):
         return response
 
 
-class MoveNodeForm(forms.Form):
+class MoveNodeForm():
     def __init__(self, *args, **kwargs):
         self.modeladmin = kwargs.pop("modeladmin")
         self.request = kwargs.pop("request")
