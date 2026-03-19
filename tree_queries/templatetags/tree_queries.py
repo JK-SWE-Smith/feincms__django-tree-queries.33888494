@@ -141,34 +141,6 @@ class RecurseTreeNode(template.Node):
         self.nodelist = nodelist
         self.queryset_var = queryset_var
 
-    def _cache_tree_children(self, context, queryset):
-        """
-        Cache children relationships for all nodes in the queryset.
-        This avoids additional database queries and respects the queryset boundaries.
-        Uses render_context for thread safety and to avoid stale data across renders.
-        """
-        if self in context.render_context:
-            return context.render_context[self]
-
-        cached_children = {}
-
-        # Group nodes by their parent_id for efficient lookup
-        for node in queryset:
-            parent_id = getattr(node, "parent_id", None)
-            if parent_id not in cached_children:
-                cached_children[parent_id] = []
-            cached_children[parent_id].append(node)
-
-        # Sort children by tree_ordering if available, otherwise by pk
-        for children_list in cached_children.values():
-            if children_list and hasattr(children_list[0], "tree_ordering"):
-                children_list.sort(key=lambda x: (x.tree_ordering, x.pk))
-            else:
-                children_list.sort(key=lambda x: x.pk)
-
-        context.render_context[self] = cached_children
-        return cached_children
-
     def _get_children_from_cache(self, context, node):
         """Get children of a node from the cached children, not from database"""
         cached = context.render_context.get(self)
@@ -195,37 +167,6 @@ class RecurseTreeNode(template.Node):
         rendered = self.nodelist.render(context)
         context.pop()
         return rendered
-
-    def render(self, context):
-        """Render the complete tree starting from root nodes in the queryset"""
-        queryset = self.queryset_var.resolve(context)
-
-        # Ensure we have tree fields for proper traversal
-        if hasattr(queryset, "with_tree_fields"):
-            queryset = queryset.with_tree_fields()
-
-        # Convert to list to avoid re-evaluation and cache the children relationships
-        queryset_list = list(queryset)
-        self._cache_tree_children(context, queryset_list)
-
-        # Get root nodes (nodes without parents or whose parents are not in the queryset)
-        queryset_pks = {node.pk for node in queryset_list}
-        roots = []
-
-        for node in queryset_list:
-            parent_id = getattr(node, "parent_id", None)
-            if parent_id is None or parent_id not in queryset_pks:
-                roots.append(node)
-
-        # Sort roots by tree_ordering if available, otherwise by pk
-        if roots and hasattr(roots[0], "tree_ordering"):
-            roots.sort(key=lambda x: (x.tree_ordering, x.pk))
-        else:
-            roots.sort(key=lambda x: x.pk)
-
-        # Render each root node and its descendants
-        bits = [self._render_node(context, node) for node in roots]
-        return "".join(bits)
 
 
 @register.tag
