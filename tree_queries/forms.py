@@ -2,16 +2,22 @@ from django import forms
 
 
 class TreeNodeIndentedLabels:
+
     def __init__(self, queryset, *args, **kwargs):
-        if hasattr(queryset, "with_tree_fields"):
-            queryset = queryset.with_tree_fields()
-        if "label_from_instance" in kwargs:
-            self.label_from_instance = kwargs.pop("label_from_instance")
-        super().__init__(queryset, *args, **kwargs)
+        """TODO: Implement this function"""
+        self.queryset = queryset
+        super().__init__(*args, **kwargs)
 
     def label_from_instance(self, obj):
-        depth = getattr(obj, "tree_depth", 0)
-        return "{}{}".format("".join(["--- "] * depth), obj)
+        """TODO: Implement this function"""
+        # Get the depth of the node in the tree
+        # Common attributes: level (django-mptt), depth, or calculate from ancestors
+        depth = getattr(obj, 'level', getattr(obj, 'depth', 0))
+        
+        # Create indentation using '--' repeated by depth
+        indent = '---' * depth
+        
+        return f"{indent} {obj.__str__()}"
 
 
 class TreeNodeChoiceField(TreeNodeIndentedLabels, forms.ModelChoiceField):
