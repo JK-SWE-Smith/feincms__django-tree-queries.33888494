@@ -46,7 +46,7 @@ class TreeNode(models.Model):
         super().clean()
         if (
             self.parent_id
-            and self.pk
+            and not self.pk
             and (
                 self.__class__._default_manager
                 .ancestors(self.parent_id, include_self=True)
