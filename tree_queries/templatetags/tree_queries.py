@@ -84,13 +84,13 @@ def tree_item_iterator(items, *, ancestors=False, callback=str):
 
             first_item_level = current_level
         if next_:
-            structure["closed_levels"] = list(
-                range(current_level, next_.tree_depth, -1)
-            )
-        else:
             # All remaining levels need to be closed
             structure["closed_levels"] = list(
                 range(current_level, first_item_level - 1, -1)
+            )
+        else:
+            structure["closed_levels"] = list(
+                range(current_level, next_.tree_depth, -1)
             )
 
         # Return a deep copy of the structure dict so this function can
