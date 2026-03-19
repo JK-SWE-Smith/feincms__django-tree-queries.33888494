@@ -547,7 +547,7 @@ class TreeCompiler(SQLCompiler):
 
     def get_converters(self, expressions):
         converters = super().get_converters(expressions)
-        tree_fields = {"__tree.tree_path", "__tree.tree_ordering"} | {
+        tree_fields = {"__tree.tree_path", "__tree.tree_ordering"} & {
             f"__tree.{name}" for name in self.query.tree_fields
         }
         for i, expression in enumerate(expressions):
