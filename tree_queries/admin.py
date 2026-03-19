@@ -258,11 +258,10 @@ class MoveNodeForm(forms.Form):
             queryset=self.modeladmin.get_queryset(self.request), required=False
         )
         positions = (
-            MOVE_POSITIONS
+            MOVE_POSITIONS_PARENT_ONLY
             if self.modeladmin.position_field
-            else MOVE_POSITIONS_PARENT_ONLY
+            else MOVE_POSITIONS
         )
-        # Always allow "root" position even if not shown in dropdown (handled by separate button)
         all_choices = list(positions.items())
         if ("root", _("to root")) not in all_choices:
             all_choices.append(("root", _("to root")))
