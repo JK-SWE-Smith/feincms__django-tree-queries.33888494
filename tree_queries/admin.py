@@ -100,7 +100,7 @@ class TreeAdmin(ModelAdmin):
 
     def tree_admin_context(self, request):
         return {
-            "initiallyCollapseDepth": 1,
+            "initiallyCollapseDepth": 0,
         }
 
     def get_queryset(self, request):
