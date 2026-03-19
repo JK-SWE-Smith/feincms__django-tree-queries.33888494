@@ -270,7 +270,6 @@ class MoveNodeForm(forms.Form):
         self.fields["position"] = forms.ChoiceField(choices=all_choices)
 
     def clean(self):
-        cleaned_data = super().clean()
         position = cleaned_data.get("position")
         relative_to = cleaned_data.get("relative_to")
 
