@@ -245,7 +245,7 @@ class TreeAdmin(ModelAdmin):
         return response
 
 
-class MoveNodeForm(forms.Form):
+class MoveNodeForm():
     def __init__(self, *args, **kwargs):
         self.modeladmin = kwargs.pop("modeladmin")
         self.request = kwargs.pop("request")
@@ -262,7 +262,6 @@ class MoveNodeForm(forms.Form):
             if self.modeladmin.position_field
             else MOVE_POSITIONS_PARENT_ONLY
         )
-        # Always allow "root" position even if not shown in dropdown (handled by separate button)
         all_choices = list(positions.items())
         if ("root", _("to root")) not in all_choices:
             all_choices.append(("root", _("to root")))
@@ -274,7 +273,6 @@ class MoveNodeForm(forms.Form):
         position = cleaned_data.get("position")
         relative_to = cleaned_data.get("relative_to")
 
-        # relative_to is required for all positions except "root"
         if position != "root" and not relative_to:
             raise forms.ValidationError(
                 _("A target node is required for this move position.")
@@ -295,7 +293,7 @@ class MoveNodeForm(forms.Form):
         if position == "root":
             move.parent = None
             siblings_qs = move.__class__._default_manager.filter(parent=None)
-        elif position in {"first-child", "last-child"} or position == "child":
+        elif position in {"first-child", "last-child"}:
             move.parent = relative_to
             siblings_qs = relative_to.children
         else:
@@ -305,7 +303,6 @@ class MoveNodeForm(forms.Form):
             )
 
         try:
-            # All fields of model are not in this form
             move.full_clean(exclude=[f.name for f in move._meta.get_fields()])
         except ValidationError as exc:
             messages.error(
@@ -339,16 +336,15 @@ class MoveNodeForm(forms.Form):
         elif position == "last-child" and position_field:
             setattr(
                 move, position_field, 0
-            )  # Let model's save method handle the position
+            )
             move.save()
 
-        elif position in {"child", "root"}:
-            # Parent already set above, just save
-            if position_field and position == "root":
-                setattr(move, position_field, 0)  # Let model handle positioning
+        elif position == "root":
+            if position_field:
+                setattr(move, position_field, 0)
             move.save()
 
-        else:  # pragma: no cover
+        else:
             pass
 
         messages.success(
