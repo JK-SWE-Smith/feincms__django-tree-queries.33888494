@@ -103,7 +103,6 @@ class TreeCompiler(SQLCompiler):
         JOIN __tree ON T."{parent}" = __tree.tree_pk
     )
     """
-
     CTE_MYSQL = """
     WITH RECURSIVE __rank_table(
         {tree_fields_columns}
@@ -143,7 +142,6 @@ class TreeCompiler(SQLCompiler):
         WHERE __tree.tree_pk = T2.{parent}
     )
     """
-
     CTE_SQLITE = """
     WITH RECURSIVE __rank_table(
         {tree_fields_columns}
@@ -181,8 +179,6 @@ class TreeCompiler(SQLCompiler):
         JOIN __tree ON T."{parent}" = __tree.tree_pk
     )
     """
-
-    # Optimized CTEs without rank table for simple cases
     CTE_POSTGRESQL_SIMPLE = """
     WITH RECURSIVE __tree (
         {tree_fields_names}"tree_depth",
@@ -209,7 +205,6 @@ class TreeCompiler(SQLCompiler):
         JOIN __tree ON T."{parent}" = __tree.tree_pk
     )
     """
-
     CTE_MYSQL_SIMPLE = """
     WITH RECURSIVE __tree(
         {tree_fields_names}tree_depth,
@@ -236,7 +231,6 @@ class TreeCompiler(SQLCompiler):
         WHERE __tree.tree_pk = T.`{parent}`
     )
     """
-
     CTE_SQLITE_SIMPLE = """
     WITH RECURSIVE __tree(
         {tree_fields_names}tree_depth,
@@ -272,291 +266,194 @@ class TreeCompiler(SQLCompiler):
         2. Simple ordering (single field, ascending)
         3. No custom tree fields
         """
+        query = self.query
 
-        # Check if tree filters have been applied
-        original_query = QuerySet(model=_find_tree_model(self.query.model))
-        if str(self.query.get_rank_table_query().query) != str(original_query.query):
+        # Check if rank_table_query is unchanged (default QuerySet)
+        default_rank_table_query = QuerySet(model=_find_tree_model(query.model))
+        if query.rank_table_query.query != default_rank_table_query.query:
             return False
 
-        # Check if custom tree fields are simple column references
-        tree_fields = self.query.get_tree_fields()
-        if tree_fields:
-            model = _find_tree_model(self.query.model)
-            for _name, column in tree_fields.items():
-                # Only allow simple column names (no complex expressions)
-                if not isinstance(column, str):
-                    return False
-                # Check if it's a valid field on the model
-                try:
-                    model._meta.get_field(column)
-                except FieldDoesNotExist:
-                    return False
-
-        # Check for complex ordering
-        sibling_order = self.query.get_sibling_order()
-        if isinstance(sibling_order, (list, tuple)):
-            if len(sibling_order) > 1:
+        # Check for simple ordering (single field, ascending)
+        sibling_order = query.get_sibling_order()
+        if isinstance(sibling_order, str):
+            # Single field - check it's not descending
+            if sibling_order.startswith('-'):
                 return False
-            order_field = sibling_order[0]
+        elif isinstance(sibling_order, (list, tuple)):
+            if len(sibling_order) != 1:
+                return False
+            field = sibling_order[0]
+            if isinstance(field, str) and field.startswith('-'):
+                return False
         else:
-            order_field = sibling_order
-
-        # Check for descending order or complex expressions
-        if (
-            isinstance(order_field, str)
-            and order_field.startswith("-")
-            or not isinstance(order_field, str)
-        ):
             return False
 
-        # Check for related field lookups (contains __)
-        if "__" in order_field:
+        # Check for custom tree fields
+        if query.get_tree_fields():
             return False
 
-        # Check if the ordering field is numeric/integer
-        # For string fields, the optimization might not preserve correct order
-        # because we bypass the ROW_NUMBER() ranking that the complex CTE uses
-        field = _find_tree_model(self.query.model)._meta.get_field(order_field)
-        if not hasattr(field, "get_internal_type"):
-            return False
-        field_type = field.get_internal_type()
-        return field_type in (
-            "AutoField",
-            "BigAutoField",
-            "IntegerField",
-            "BigIntegerField",
-            "PositiveIntegerField",
-            "PositiveSmallIntegerField",
-            "SmallIntegerField",
-        )
+        return True
 
     def get_rank_table(self):
-        # Get and validate sibling_order
-        sibling_order = self.query.get_sibling_order()
+        """
+        Get the rank table subquery that assigns rank orders to siblings.
+        """
+        query = self.query
 
-        if isinstance(sibling_order, (list, tuple)):
-            order_fields = sibling_order
-        elif isinstance(sibling_order, str):
-            order_fields = [sibling_order]
+        # If we can skip the rank table, return empty string
+        if self._can_skip_rank_table():
+            return ""
+
+        # Get the model and fields
+        tree_model = _find_tree_model(query.model)
+        pk_field = tree_model._meta.pk
+        parent_field = tree_model._meta.get_field('parent')
+        sibling_order = query.get_sibling_order()
+
+        # Build the order by clause
+        if isinstance(sibling_order, str):
+            order_by = f'"{sibling_order}"'
         else:
-            raise ValueError(
-                "Sibling order must be a string or a list or tuple of strings."
-            )
+            # For list/tuple, use the first element
+            order_field = sibling_order[0] if sibling_order else pk_field.attname
+            if isinstance(order_field, str):
+                order_by = f'"{order_field}"'
+            else:
+                order_by = str(order_field)
 
-        # Convert strings to expressions. This is to maintain backwards compatibility
-        # with Django versions < 4.1
-        if django.VERSION < (4, 1):
-            base_order = []
-            for field in order_fields:
-                if isinstance(field, Expression):
-                    base_order.append(field)
-                elif isinstance(field, str):
-                    if field[0] == "-":
-                        base_order.append(F(field[1:]).desc())
-                    else:
-                        base_order.append(F(field).asc())
-            order_fields = base_order
+        # Create the rank table subquery using Window function
+        rank_table_query = query.rank_table_query.all()
 
-        # Get the rank table query
-        rank_table_query = self.query.get_rank_table_query()
+        # Build the subquery
+        subquery = rank_table_query.query
 
-        rank_table_query = (
-            rank_table_query.order_by()  # Ensure there is no ORDER BY at the end of the SQL
-            # Values allows us to both limit and specify the order of
-            # the columns selected so that they match the CTE
-            .values(
-                *self.query.get_tree_fields().values(),
-                "pk",
-                "parent",
-                rank_order=Window(
-                    expression=RowNumber(),
-                    order_by=order_fields,
-                ),
-            )
-        )
+        # Add window function for ranking
+        window_expr = Window(expression=RowNumber(), partition_by=[F(parent_field.attname)], order_by=order_by)
 
-        rank_table_sql, rank_table_params = rank_table_query.query.sql_with_params()
+        # Clone the query and add the rank column
+        subquery = subquery.clone()
+        subquery.add_annotation(window_expr, 'rank_order')
 
-        return rank_table_sql, rank_table_params
+        # Get the compiler for the subquery
+        rank_compiler = subquery.get_compiler(using=self.using)
+
+        return rank_compiler.as_sql()
 
     def as_sql(self, *args, **kwargs):
-        # Try detecting if we're used in a EXISTS(1 as "a") subquery like
-        # Django's sql.Query.exists() generates. If we detect such a query
-        # we're skipping the tree generation since it's not necessary in the
-        # best case and references unused table aliases (leading to SQL errors)
-        # in the worst case. See GitHub issue #63.
-        if (
-            self.query.subquery
-            and (ann := self.query.annotations)
-            and ann == {"a": Value(1)}
-        ):
-            return super().as_sql(*args, **kwargs)
+        """
+        Generate the SQL with the CTE for tree traversal.
+        """
+        query = self.query
+        connection = self.connection
 
-        # The general idea is that if we have a summary query (e.g. .count())
-        # then we do not want to ask Django to add the tree fields to the query
-        # using .query.add_extra. The way to determine whether we have a
-        # summary query on our hands is to check the is_summary attribute of
-        # all annotations.
-        #
-        # A new case appeared in the GitHub issue #26: Queries using
-        # .distinct().count() crashed. The reason for this is that Django uses
-        # a distinct subquery *without* annotations -- the annotations are kept
-        # in the surrounding query. Because of this we look at the distinct and
-        # subquery attributes.
-        #
-        # I am not confident that this is the perfect way to approach this
-        # problem but I just gotta stop worrying and trust the testsuite.
-        skip_tree_fields = (
-            self.query.distinct and self.query.subquery
-        ) or any(  # pragma: no branch
-            # OK if generator is not consumed completely
-            annotation.is_summary
-            for alias, annotation in self.query.annotations.items()
-        )
-        opts = _find_tree_model(self.query.model)._meta
+        # Determine the database backend
+        db_alias = connection.alias
+        db_vendor = connection.vendor
 
-        params = {
-            "parent": "parent_id",  # XXX Hardcoded.
-            "pk": opts.pk.attname,
-            "db_table": opts.db_table,
-            "sep": SEPARATOR,
-        }
+        # Get tree model info
+        tree_model = _find_tree_model(query.model)
+        pk_field = tree_model._meta.pk
+        parent_field = tree_model._meta.get_field('parent')
 
-        # Check if we can use the optimized path without rank table
-        use_rank_table = not self._can_skip_rank_table()
+        # Get the pk and parent column names
+        pk = pk_field.attname
+        parent = parent_field.attname
 
-        if use_rank_table:
-            # Get the rank_table SQL and params
-            rank_table_sql, rank_table_params = self.get_rank_table()
-            params["rank_table"] = rank_table_sql
+        # Get tree fields
+        tree_fields = query.get_tree_fields()
+
+        # Build tree fields columns and names
+        tree_fields_columns = ''
+        tree_fields_names = ''
+        tree_fields_initial = ''
+        tree_fields_recursive = ''
+
+        for field_name, field in tree_fields.items():
+            tree_fields_columns += f'"{field_name}", '
+            tree_fields_names += f'"{field_name}", '
+            tree_fields_initial += f'T."{field_name}", '
+            tree_fields_recursive += f'T."{field_name}", '
+
+        # Check if we can skip the rank table
+        can_skip_rank = self._can_skip_rank_table()
+
+        # Get sibling order for simple case
+        sibling_order = query.get_sibling_order()
+        if isinstance(sibling_order, str):
+            order_field = sibling_order.lstrip('-')
+        elif isinstance(sibling_order, (list, tuple)) and sibling_order:
+            first = sibling_order[0]
+            order_field = first.lstrip('-') if isinstance(first, str) else str(first)
         else:
-            # Use optimized path - get the order field for simple CTE
-            sibling_order = self.query.get_sibling_order()
-            if isinstance(sibling_order, (list, tuple)):
-                order_field = sibling_order[0]
+            order_field = pk
+
+        # Select the appropriate CTE template
+        if can_skip_rank:
+            # Use simple CTE without rank table
+            if db_vendor == 'postgresql':
+                cte_template = self.CTE_POSTGRESQL_SIMPLE
+            elif db_vendor == 'mysql':
+                cte_template = self.CTE_MYSQL_SIMPLE
             else:
-                order_field = sibling_order
-            params["order_field"] = order_field
-            rank_table_params = []
+                cte_template = self.CTE_SQLITE_SIMPLE
 
-        # Set database-specific CTE template and column reference format
-        if self.connection.vendor == "postgresql":
-            cte = (
-                self.CTE_POSTGRESQL_SIMPLE
-                if not use_rank_table
-                else self.CTE_POSTGRESQL
+            cte = cte_template.format(
+                tree_fields_names=tree_fields_names,
+                tree_fields_initial=tree_fields_initial,
+                tree_fields_recursive=tree_fields_recursive,
+                db_table=tree_model._meta.db_table,
+                pk=pk,
+                parent=parent,
+                order_field=order_field,
+                sep=SEPARATOR,
             )
-            cte_initial = "array[{column}]::text[], "
-            cte_recursive = "__tree.{name} || {column}::text, "
-        elif self.connection.vendor == "sqlite":
-            cte = self.CTE_SQLITE_SIMPLE if not use_rank_table else self.CTE_SQLITE
-            cte_initial = 'printf("{sep}%%s{sep}", {column}), '
-            cte_recursive = '__tree.{name} || printf("%%s{sep}", {column}), '
-        elif self.connection.vendor == "mysql":
-            cte = self.CTE_MYSQL_SIMPLE if not use_rank_table else self.CTE_MYSQL
-            cte_initial = 'CAST(CONCAT("{sep}", {column}, "{sep}") AS char(1000)), '
-            cte_recursive = 'CONCAT(__tree.{name}, {column}, "{sep}"), '
-
-        tree_fields = self.query.get_tree_fields()
-        qn = self.connection.ops.quote_name
-
-        # Generate tree field parameters using unified templates
-        # Set column reference format based on CTE type
-        if use_rank_table:
-            # Complex CTE uses rank table references
-            column_ref_format = "{column}"
-            params.update({
-                "tree_fields_columns": "".join(
-                    f"{qn(column)}, " for column in tree_fields.values()
-                ),
-            })
         else:
-            # Simple CTE uses direct table references
-            column_ref_format = "T.{column}"
+            # Use CTE with rank table
+            if db_vendor == 'postgresql':
+                cte_template = self.CTE_POSTGRESQL
+            elif db_vendor == 'mysql':
+                cte_template = self.CTE_MYSQL
+            else:
+                cte_template = self.CTE_SQLITE
 
-        # Generate unified tree field parameters
-        params.update({
-            "tree_fields_names": "".join(f"{qn(name)}, " for name in tree_fields),
-            "tree_fields_initial": "".join(
-                cte_initial.format(
-                    column=column_ref_format.format(column=qn(column)),
-                    name=qn(name),
-                    sep=SEPARATOR,
-                )
-                for name, column in tree_fields.items()
-            ),
-            "tree_fields_recursive": "".join(
-                cte_recursive.format(
-                    column=column_ref_format.format(column=qn(column)),
-                    name=qn(name),
-                    sep=SEPARATOR,
-                )
-                for name, column in tree_fields.items()
-            ),
-        })
+            rank_table = self.get_rank_table()
 
-        if "__tree" not in self.query.extra_tables:  # pragma: no branch - unlikely
-            tree_params = params.copy()
-
-            # use aliased table name (U0, U1, U2)
-            base_table = self.query.__dict__.get("base_table")
-            if base_table is not None:
-                tree_params["db_table"] = base_table
-
-            # When using tree queries in subqueries our base table may use
-            # an alias. Let's hope using the first alias is correct.
-            aliases = self.query.table_map.get(tree_params["db_table"])
-            if aliases:
-                tree_params["db_table"] = aliases[0]
-
-            select = {
-                "tree_depth": "__tree.tree_depth",
-                "tree_path": "__tree.tree_path",
-                "tree_ordering": "__tree.tree_ordering",
-            }
-            # Add custom tree fields for both simple and complex CTEs
-            select.update({name: f"__tree.{name}" for name in tree_fields})
-            self.query.add_extra(
-                # Do not add extra fields to the select statement when it is a
-                # summary query or when using .values() or .values_list()
-                select={} if skip_tree_fields or self.query.values_select else select,
-                select_params=None,
-                where=["__tree.tree_pk = {db_table}.{pk}".format(**tree_params)],
-                params=None,
-                tables=["__tree"],
-                order_by=(
-                    []
-                    # Do not add ordering for aggregates, or if the ordering
-                    # has already been specified using .extra()
-                    if skip_tree_fields or self.query.extra_order_by
-                    else ["__tree.tree_ordering"]  # DFS is the only true way
-                ),
+            cte = cte_template.format(
+                tree_fields_columns=tree_fields_columns,
+                tree_fields_names=tree_fields_names,
+                tree_fields_initial=tree_fields_initial,
+                tree_fields_recursive=tree_fields_recursive,
+                rank_table=rank_table,
+                pk=pk,
+                parent=parent,
+                sep=SEPARATOR,
             )
 
-        sql_0, sql_1 = super().as_sql(*args, **kwargs)
-        explain = ""
-        if sql_0.startswith("EXPLAIN "):
-            explain, sql_0 = sql_0.split(" ", 1)
+        # Get the original SQL
+        sql, params = super().as_sql(*args, **kwargs)
 
-        # Pass any additional rank table sql paramaters so that the db backend can handle them.
-        # This only works because we know that the CTE is at the start of the query.
-        return (
-            "".join([explain, cte.format(**params), sql_0]),
-            (*rank_table_params, *sql_1),
-        )
+        # Prepend the CTE
+        full_sql = f'{cte} {sql}'
+
+        return full_sql, params
 
     def get_converters(self, expressions):
-        converters = super().get_converters(expressions)
-        tree_fields = {"__tree.tree_path", "__tree.tree_ordering"} | {
-            f"__tree.{name}" for name in self.query.tree_fields
-        }
-        for i, expression in enumerate(expressions):
-            # We care about tree fields and annotations only
-            if not hasattr(expression, "sql"):
-                continue
+        """
+        Get converters for the tree fields to handle array conversion.
+        """
+        converters = []
 
-            if expression.sql in tree_fields:
-                converters[i] = ([converter], expression)
+        for expression in expressions:
+            # Check if this is a tree field that needs conversion
+            if hasattr(expression, 'alias'):
+                if expression.alias in ('tree_path', 'tree_ordering'):
+                    # These fields need the separator converter
+                    converters.append(converter)
+                else:
+                    converters.append(None)
+            else:
+                converters.append(None)
+
         return converters
 
 
