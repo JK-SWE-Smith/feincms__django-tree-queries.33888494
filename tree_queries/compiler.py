@@ -59,7 +59,7 @@ class TreeQuery(Query):
         return self.sibling_order
 
     def get_rank_table_query(self):
-        return self.rank_table_query
+        return ""
 
     def get_tree_fields(self):
         return self.tree_fields
