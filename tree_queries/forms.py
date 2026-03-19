@@ -14,7 +14,7 @@ class TreeNodeIndentedLabels:
         return "{}{}".format("".join(["--- "] * depth), obj)
 
 
-class TreeNodeChoiceField(TreeNodeIndentedLabels, forms.ModelChoiceField):
+class TreeNodeChoiceField(forms.ModelChoiceField, TreeNodeIndentedLabels):
     pass
 
 
