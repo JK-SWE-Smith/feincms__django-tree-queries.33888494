@@ -13,9 +13,13 @@ def pk(of):
 
 
 class TreeManager(models.Manager):
+
     def get_queryset(self):
-        queryset = super().get_queryset()
-        return queryset.with_tree_fields() if self._with_tree_fields else queryset
+        """TODO: Implement this function"""
+        qs = TreeQuerySet(self.model, using=self._db)
+        if getattr(self._manager_class, '_with_tree_fields', False):
+            return qs.with_tree_fields()
+        return qs
 
 
 class TreeQuerySet(models.QuerySet):
