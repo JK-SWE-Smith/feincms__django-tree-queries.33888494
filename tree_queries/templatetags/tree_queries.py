@@ -183,8 +183,6 @@ class RecurseTreeNode(template.Node):
 
         # Get children from cache (only nodes that were in the original queryset)
         children = self._get_children_from_cache(context, node)
-        for child in children:
-            bits.append(self._render_node(context, child))
 
         # Set context variables that templates can access
         context["node"] = node
