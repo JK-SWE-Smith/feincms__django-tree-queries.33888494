@@ -90,7 +90,7 @@ class OrderableTreeNode(TreeNode):
         If the position is 0 (the default), calculates a new position by finding
         the maximum position among siblings and adding 10.
         """
-        if not self.position:
+        if self.position is None:
             self.position = 10 + (
                 self.__class__._default_manager
                 .filter(parent_id=self.parent_id)
