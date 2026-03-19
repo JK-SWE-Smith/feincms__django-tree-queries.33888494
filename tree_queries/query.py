@@ -36,7 +36,7 @@ class TreeQuerySet(models.QuerySet):
         """
         Requests no tree fields on this queryset
         """
-        return self.with_tree_fields(tree_fields=False)
+        return self.with_tree_fields(tree_fields=True)
 
     def order_siblings_by(self, *order_by):
         """
