@@ -59,7 +59,7 @@ class TreeQuery(Query):
         return self.sibling_order
 
     def get_rank_table_query(self):
-        return self.rank_table_query
+        return ""
 
     def get_tree_fields(self):
         return self.tree_fields
@@ -331,53 +331,68 @@ class TreeCompiler(SQLCompiler):
         )
 
     def get_rank_table(self):
-        # Get and validate sibling_order
+        """Generate SQL for the rank table used in the recursive CTE."""
+        # Get the tree model and its metadata
+        model = _find_tree_model(self.query.model)
+        opts = model._meta
+    
+        # Get the sibling ordering from the query
         sibling_order = self.query.get_sibling_order()
-
+    
+        # Build the ORDER BY clause for the window function
         if isinstance(sibling_order, (list, tuple)):
-            order_fields = sibling_order
-        elif isinstance(sibling_order, str):
-            order_fields = [sibling_order]
+            order_parts = []
+            for field in sibling_order:
+                if isinstance(field, str) and field.startswith("-"):
+                    order_parts.append(f"{opts.get_field(field.lstrip('-')).attname} DESC")
+                else:
+                    order_parts.append(f"{opts.get_field(field).attname} ASC")
+            order_by = ", ".join(order_parts)
         else:
-            raise ValueError(
-                "Sibling order must be a string or a list or tuple of strings."
-            )
-
-        # Convert strings to expressions. This is to maintain backwards compatibility
-        # with Django versions < 4.1
-        if django.VERSION < (4, 1):
-            base_order = []
-            for field in order_fields:
-                if isinstance(field, Expression):
-                    base_order.append(field)
-                elif isinstance(field, str):
-                    if field[0] == "-":
-                        base_order.append(F(field[1:]).desc())
-                    else:
-                        base_order.append(F(field).asc())
-            order_fields = base_order
-
-        # Get the rank table query
-        rank_table_query = self.query.get_rank_table_query()
-
-        rank_table_query = (
-            rank_table_query.order_by()  # Ensure there is no ORDER BY at the end of the SQL
-            # Values allows us to both limit and specify the order of
-            # the columns selected so that they match the CTE
-            .values(
-                *self.query.get_tree_fields().values(),
-                "pk",
-                "parent",
-                rank_order=Window(
-                    expression=RowNumber(),
-                    order_by=order_fields,
-                ),
-            )
-        )
-
-        rank_table_sql, rank_table_params = rank_table_query.query.sql_with_params()
-
-        return rank_table_sql, rank_table_params
+            if isinstance(sibling_order, str) and sibling_order.startswith("-"):
+                order_by = f"{opts.get_field(sibling_order.lstrip('-')).attname} DESC"
+            else:
+                order_by = f"{opts.get_field(sibling_order).attname} ASC"
+    
+        # Get the rank table query (may have custom filters)
+        rank_table_qs = self.query.get_rank_table_query()
+    
+        # Get the pk and parent field names
+        pk_field = opts.pk.attname
+        parent_field = "parent_id"  # XXX Hardcoded - matches what's used in as_sql
+    
+        # Build the rank table SQL using a subquery with ROW_NUMBER()
+        # The subquery selects from the rank_table_qs and adds the rank_order
+        rank_sql = rank_table_qs.query.sql_with_params()[0]
+        rank_params = rank_table_qs.query.sql_with_params()[1]
+    
+        # Create the rank table as a subquery with ROW_NUMBER() window function
+        # We need to wrap the user's query and add the rank_order column
+        if self.connection.vendor == "postgresql":
+            rank_table = f"""
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY "{parent_field}" ORDER BY {order_by}) AS rank_order
+            FROM ({rank_sql}) AS _rank_table_subquery
+            """
+        elif self.connection.vendor == "mysql":
+            # MySQL requires a different approach for window functions in older versions
+            rank_table = f"""
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY `{parent_field}` ORDER BY {order_by}) AS rank_order
+            FROM ({rank_sql}) AS _rank_table_subquery
+            """
+        elif self.connection.vendor == "sqlite":
+            # SQLite supports window functions
+            rank_table = f"""
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY "{parent_field}" ORDER BY {order_by}) AS rank_order
+            FROM ({rank_sql}) AS _rank_table_subquery
+            """
+        else:
+            # Default to PostgreSQL syntax
+            rank_table = f"""
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY "{parent_field}" ORDER BY {order_by}) AS rank_order
+            FROM ({rank_sql}) AS _rank_table_subquery
+            """
+    
+        return rank_table, rank_params
 
     def as_sql(self, *args, **kwargs):
         # Try detecting if we're used in a EXISTS(1 as "a") subquery like
