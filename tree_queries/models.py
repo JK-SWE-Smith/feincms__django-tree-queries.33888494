@@ -28,7 +28,7 @@ class TreeNode(models.Model):
 
         See ``TreeQuerySet.ancestors`` for details and optional arguments.
         """
-        return self.__class__._default_manager.ancestors(self, **kwargs)
+        return self.__class__._default_manager.ancestors(self.pk, **kwargs)
 
     def descendants(self, **kwargs):
         """
