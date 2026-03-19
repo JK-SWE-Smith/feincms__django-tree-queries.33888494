@@ -150,11 +150,8 @@ class RecurseTreeNode(template.Node):
         if self in context.render_context:
             return context.render_context[self]
 
-        cached_children = {}
-
         # Group nodes by their parent_id for efficient lookup
         for node in queryset:
-            parent_id = getattr(node, "parent_id", None)
             if parent_id not in cached_children:
                 cached_children[parent_id] = []
             cached_children[parent_id].append(node)
