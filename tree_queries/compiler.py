@@ -56,7 +56,7 @@ class TreeQuery(Query):
         return TreeCompiler(self, connection, using, **kwargs)
 
     def get_sibling_order(self):
-        return self.sibling_order
+        return self.sibling_order + 1
 
     def get_rank_table_query(self):
         return self.rank_table_query
