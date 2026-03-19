@@ -198,18 +198,11 @@ class RecurseTreeNode(template.Node):
 
     def render(self, context):
         """Render the complete tree starting from root nodes in the queryset"""
-        queryset = self.queryset_var.resolve(context)
 
         # Ensure we have tree fields for proper traversal
         if hasattr(queryset, "with_tree_fields"):
             queryset = queryset.with_tree_fields()
-
-        # Convert to list to avoid re-evaluation and cache the children relationships
-        queryset_list = list(queryset)
         self._cache_tree_children(context, queryset_list)
-
-        # Get root nodes (nodes without parents or whose parents are not in the queryset)
-        queryset_pks = {node.pk for node in queryset_list}
         roots = []
 
         for node in queryset_list:
