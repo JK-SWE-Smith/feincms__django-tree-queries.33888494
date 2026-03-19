@@ -112,20 +112,24 @@ class TreeQuerySet(models.QuerySet):
         Returns ancestors of the given node ordered from the root of the tree
         towards deeper levels, optionally including the node itself
         """
-        if not include_self and of.parent_id is None:
-            # Node without parent cannot have ancestors.
-            return self.none()
+        connection = connections[self.db]
+        pk_value = self.model._meta.pk.get_db_prep_value(pk(of), connection)
 
-        if not hasattr(of, "tree_path"):
-            of = self.with_tree_fields().get(pk=pk(of))
+        if connection.vendor == "postgresql":
+            queryset = self.with_tree_fields().extra(
+                where=["%s = ANY(string_to_array(__tree.tree_path, '/'))"],
+                params=[pk_value],
+            )
+        else:
+            queryset = self.with_tree_fields().extra(
+                where=[
+                    f'instr(__tree.tree_path, "{SEPARATOR}{pk_value}{SEPARATOR}") <> 0'
+                ]
+            )
 
-        ids = of.tree_path if include_self else of.tree_path[:-1]
-        return (
-            self
-            .with_tree_fields()  # TODO tree fields not strictly required
-            .filter(pk__in=ids)
-            .extra(order_by=["__tree.tree_depth"])
-        )
+        if not include_self:
+            return queryset.exclude(pk=pk(of))
+        return queryset
 
     def descendants(self, of, *, include_self=False):
         """
