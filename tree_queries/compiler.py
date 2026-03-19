@@ -272,63 +272,39 @@ class TreeCompiler(SQLCompiler):
         2. Simple ordering (single field, ascending)
         3. No custom tree fields
         """
-
-        # Check if tree filters have been applied
-        original_query = QuerySet(model=_find_tree_model(self.query.model))
-        if str(self.query.get_rank_table_query().query) != str(original_query.query):
+        # Check 1: No tree filters are applied (rank_table_query is unchanged)
+        # A default QuerySet has empty where clause and no distinct
+        rank_table_query = self.query.get_rank_table_query()
+        if rank_table_query.query.where or rank_table_query.query.distinct:
             return False
-
-        # Check if custom tree fields are simple column references
+    
+        # Check 2: Simple ordering (single field, ascending)
+        sibling_order = self.query.get_sibling_order()
+        if isinstance(sibling_order, str):
+            # Single field, ascending if doesn't start with "-"
+            if sibling_order.startswith("-"):
+                return False
+        elif isinstance(sibling_order, (list, tuple)):
+            # Must be single field, ascending
+            if len(sibling_order) != 1:
+                return False
+            field = sibling_order[0]
+            if isinstance(field, str):
+                if field.startswith("-"):
+                    return False
+            elif hasattr(field, 'desc') and field.desc:
+                # F('field').desc() or similar
+                return False
+        else:
+            # Unknown type, assume we need rank table
+            return False
+    
+        # Check 3: No custom tree fields
         tree_fields = self.query.get_tree_fields()
         if tree_fields:
-            model = _find_tree_model(self.query.model)
-            for _name, column in tree_fields.items():
-                # Only allow simple column names (no complex expressions)
-                if not isinstance(column, str):
-                    return False
-                # Check if it's a valid field on the model
-                try:
-                    model._meta.get_field(column)
-                except FieldDoesNotExist:
-                    return False
-
-        # Check for complex ordering
-        sibling_order = self.query.get_sibling_order()
-        if isinstance(sibling_order, (list, tuple)):
-            if len(sibling_order) > 1:
-                return False
-            order_field = sibling_order[0]
-        else:
-            order_field = sibling_order
-
-        # Check for descending order or complex expressions
-        if (
-            isinstance(order_field, str)
-            and order_field.startswith("-")
-            or not isinstance(order_field, str)
-        ):
             return False
-
-        # Check for related field lookups (contains __)
-        if "__" in order_field:
-            return False
-
-        # Check if the ordering field is numeric/integer
-        # For string fields, the optimization might not preserve correct order
-        # because we bypass the ROW_NUMBER() ranking that the complex CTE uses
-        field = _find_tree_model(self.query.model)._meta.get_field(order_field)
-        if not hasattr(field, "get_internal_type"):
-            return False
-        field_type = field.get_internal_type()
-        return field_type in (
-            "AutoField",
-            "BigAutoField",
-            "IntegerField",
-            "BigIntegerField",
-            "PositiveIntegerField",
-            "PositiveSmallIntegerField",
-            "SmallIntegerField",
-        )
+    
+        return True
 
     def get_rank_table(self):
         # Get and validate sibling_order
@@ -359,21 +335,6 @@ class TreeCompiler(SQLCompiler):
 
         # Get the rank table query
         rank_table_query = self.query.get_rank_table_query()
-
-        rank_table_query = (
-            rank_table_query.order_by()  # Ensure there is no ORDER BY at the end of the SQL
-            # Values allows us to both limit and specify the order of
-            # the columns selected so that they match the CTE
-            .values(
-                *self.query.get_tree_fields().values(),
-                "pk",
-                "parent",
-                rank_order=Window(
-                    expression=RowNumber(),
-                    order_by=order_fields,
-                ),
-            )
-        )
 
         rank_table_sql, rank_table_params = rank_table_query.query.sql_with_params()
 
