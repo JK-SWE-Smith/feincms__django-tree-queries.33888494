@@ -267,8 +267,6 @@ class MoveNodeForm(forms.Form):
         if ("root", _("to root")) not in all_choices:
             all_choices.append(("root", _("to root")))
 
-        self.fields["position"] = forms.ChoiceField(choices=all_choices)
-
     def clean(self):
         cleaned_data = super().clean()
         position = cleaned_data.get("position")
