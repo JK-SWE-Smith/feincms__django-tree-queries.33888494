@@ -198,34 +198,25 @@ class RecurseTreeNode(template.Node):
 
     def render(self, context):
         """Render the complete tree starting from root nodes in the queryset"""
+        # Get the queryset from the context
         queryset = self.queryset_var.resolve(context)
-
-        # Ensure we have tree fields for proper traversal
-        if hasattr(queryset, "with_tree_fields"):
-            queryset = queryset.with_tree_fields()
-
-        # Convert to list to avoid re-evaluation and cache the children relationships
-        queryset_list = list(queryset)
-        self._cache_tree_children(context, queryset_list)
-
-        # Get root nodes (nodes without parents or whose parents are not in the queryset)
-        queryset_pks = {node.pk for node in queryset_list}
-        roots = []
-
-        for node in queryset_list:
-            parent_id = getattr(node, "parent_id", None)
-            if parent_id is None or parent_id not in queryset_pks:
-                roots.append(node)
-
-        # Sort roots by tree_ordering if available, otherwise by pk
-        if roots and hasattr(roots[0], "tree_ordering"):
-            roots.sort(key=lambda x: (x.tree_ordering, x.pk))
-        else:
-            roots.sort(key=lambda x: x.pk)
-
-        # Render each root node and its descendants
-        bits = [self._render_node(context, node) for node in roots]
-        return "".join(bits)
+    
+        # Handle empty or None queryset
+        if not queryset:
+            return mark_safe("")
+    
+        # Cache the tree children relationships
+        self._cache_tree_children(context, queryset)
+    
+        # Get root nodes (nodes with no parent, stored under None key)
+        root_nodes = self._get_children_from_cache(context, None)
+    
+        # Render each root node recursively
+        bits = []
+        for node in root_nodes:
+            bits.append(self._render_node(context, node))
+    
+        return mark_safe("".join(bits))
 
 
 @register.tag
