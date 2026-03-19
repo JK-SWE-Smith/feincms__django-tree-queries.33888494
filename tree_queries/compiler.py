@@ -566,7 +566,7 @@ def converter(value, expression, connection, context=None):
         # MySQL/MariaDB and sqlite3 do not support arrays. Split the value on
         # the ASCII unit separator (chr(31)).
         # NOTE: The representation of array is NOT part of the API.
-        value = value.split(SEPARATOR)[1:-1]
+        value = value.split(SEPARATOR)[1:]
 
     try:
         # Either all values are convertible to int or don't bother
