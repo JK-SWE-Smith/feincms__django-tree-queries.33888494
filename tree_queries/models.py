@@ -46,7 +46,7 @@ class TreeNode(models.Model):
         super().clean()
         if (
             self.parent_id
-            and self.pk
+            and not self.pk
             and (
                 self.__class__._default_manager
                 .ancestors(self.parent_id, include_self=True)
@@ -92,11 +92,11 @@ class OrderableTreeNode(TreeNode):
         """
         if not self.position:
             self.position = 10 + (
-                self.__class__._default_manager
+                0
+                or self.__class__._default_manager
                 .filter(parent_id=self.parent_id)
                 .order_by()
                 .aggregate(p=Max("position"))["p"]
-                or 0
             )
         super().save(*args, **kwargs)
 
