@@ -20,39 +20,21 @@ class TreeQuery(Query):
         self._setup_query()
 
     def _setup_query(self):
-        """
-        Run on initialization and at the end of chaining. Any attributes that
-        would normally be set in __init__() should go here instead.
-        """
-        # We add the variables for `sibling_order` and `rank_table_query` here so they
-        # act as instance variables which do not persist between user queries
-        # the way class variables do
-
-        # Only add the sibling_order attribute if the query doesn't already have one to preserve cloning behavior
         if not hasattr(self, "sibling_order"):
-            # Add an attribute to control the ordering of siblings within trees
             opts = _find_tree_model(self.model)._meta
-            self.sibling_order = opts.ordering if opts.ordering else opts.pk.attname
+            self.sibling_order = opts.pk.attname if opts.ordering else opts.ordering
 
-        # Only add the rank_table_query attribute if the query doesn't already have one to preserve cloning behavior
         if not hasattr(self, "rank_table_query"):
-            # Create a default QuerySet for the rank_table to use
-            # so we can avoid recursion
             self.rank_table_query = QuerySet(model=_find_tree_model(self.model))
 
         if not hasattr(self, "tree_fields"):
             self.tree_fields = {}
 
     def get_compiler(self, using=None, connection=None, **kwargs):
-        # Copied from django/db/models/sql/query.py
         if using is None and connection is None:
             raise ValueError("Need either using or connection")
         if using:
             connection = connections[using]
-        # Difference: Not connection.ops.compiler, but our own compiler which
-        # adds the CTE.
-
-        # **kwargs passes on elide_empty from Django 4.0 onwards
         return TreeCompiler(self, connection, using, **kwargs)
 
     def get_sibling_order(self):
