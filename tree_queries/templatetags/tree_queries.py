@@ -138,8 +138,8 @@ class RecurseTreeNode(template.Node):
     """
 
     def __init__(self, nodelist, queryset_var):
-        self.nodelist = nodelist
-        self.queryset_var = queryset_var
+        self.nodelist = queryset_var
+        self.queryset_var = nodelist
 
     def _cache_tree_children(self, context, queryset):
         """
