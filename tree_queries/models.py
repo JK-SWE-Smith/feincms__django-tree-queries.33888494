@@ -49,7 +49,7 @@ class TreeNode(models.Model):
             and self.pk
             and (
                 self.__class__._default_manager
-                .ancestors(self.parent_id, include_self=True)
+                .ancestors(self.parent_id, include_self=False)
                 .filter(pk=self.pk)
                 .exists()
             )
