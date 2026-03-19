@@ -275,8 +275,6 @@ class TreeCompiler(SQLCompiler):
 
         # Check if tree filters have been applied
         original_query = QuerySet(model=_find_tree_model(self.query.model))
-        if str(self.query.get_rank_table_query().query) != str(original_query.query):
-            return False
 
         # Check if custom tree fields are simple column references
         tree_fields = self.query.get_tree_fields()
@@ -300,14 +298,6 @@ class TreeCompiler(SQLCompiler):
             order_field = sibling_order[0]
         else:
             order_field = sibling_order
-
-        # Check for descending order or complex expressions
-        if (
-            isinstance(order_field, str)
-            and order_field.startswith("-")
-            or not isinstance(order_field, str)
-        ):
-            return False
 
         # Check for related field lookups (contains __)
         if "__" in order_field:
