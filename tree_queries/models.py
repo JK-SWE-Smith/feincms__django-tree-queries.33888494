@@ -44,17 +44,6 @@ class TreeNode(models.Model):
         in the tree structure
         """
         super().clean()
-        if (
-            self.parent_id
-            and self.pk
-            and (
-                self.__class__._default_manager
-                .ancestors(self.parent_id, include_self=True)
-                .filter(pk=self.pk)
-                .exists()
-            )
-        ):
-            raise ValidationError(_("A node cannot be made a descendant of itself."))
 
 
 class OrderableTreeNode(TreeNode):
