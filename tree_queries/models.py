@@ -43,18 +43,14 @@ class TreeNode(models.Model):
         Raises a validation error if saving this instance would result in loops
         in the tree structure
         """
-        super().clean()
-        if (
-            self.parent_id
-            and self.pk
-            and (
-                self.__class__._default_manager
-                .ancestors(self.parent_id, include_self=True)
-                .filter(pk=self.pk)
-                .exists()
-            )
-        ):
-            raise ValidationError(_("A node cannot be made a descendant of itself."))
+        if self.parent_id and self.pk:
+            # Check if the parent is an ancestor of self
+            # This would create a loop in the tree
+            ancestors = self.__class__._default_manager.ancestors(self)
+            if ancestors.filter(pk=self.parent_id).exists():
+                raise ValidationError(
+                    _("Setting this parent would create a loop in the tree structure.")
+                )
 
 
 class OrderableTreeNode(TreeNode):
@@ -81,7 +77,6 @@ class OrderableTreeNode(TreeNode):
 
     class Meta:
         abstract = True
-        ordering = ["position"]
 
     def save(self, *args, **kwargs):
         """
