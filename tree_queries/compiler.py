@@ -34,12 +34,6 @@ class TreeQuery(Query):
             opts = _find_tree_model(self.model)._meta
             self.sibling_order = opts.ordering if opts.ordering else opts.pk.attname
 
-        # Only add the rank_table_query attribute if the query doesn't already have one to preserve cloning behavior
-        if not hasattr(self, "rank_table_query"):
-            # Create a default QuerySet for the rank_table to use
-            # so we can avoid recursion
-            self.rank_table_query = QuerySet(model=_find_tree_model(self.model))
-
         if not hasattr(self, "tree_fields"):
             self.tree_fields = {}
 
