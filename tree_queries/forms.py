@@ -10,8 +10,10 @@ class TreeNodeIndentedLabels:
         super().__init__(queryset, *args, **kwargs)
 
     def label_from_instance(self, obj):
-        depth = getattr(obj, "tree_depth", 0)
-        return "{}{}".format("".join(["--- "] * depth), obj)
+        """Return a label for the given object, with indentation based on tree level."""
+        if hasattr(obj, 'indentation'):
+            return f"{obj.indentation}{obj}"
+        return str(obj)
 
 
 class TreeNodeChoiceField(TreeNodeIndentedLabels, forms.ModelChoiceField):
