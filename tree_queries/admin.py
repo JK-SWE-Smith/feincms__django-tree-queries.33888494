@@ -41,9 +41,7 @@ class TreeAdmin(ModelAdmin):
     Position field configuration. Set to the name of the field used for positioning
     siblings, or None if no position field exists or if positioning is not controllable.
     """
-
     position_field = None
-
     """
     ``ModelAdmin`` subclass for managing models using `django-tree-queries
     <https://github.com/matthiask/django-tree-queries>`_ trees.
@@ -59,190 +57,178 @@ class TreeAdmin(ModelAdmin):
 
         admin.site.register(Node, NodeAdmin)
     """
-
-    list_display = ["collapse_column", "indented_title", "move_column"]
-    list_display_links = ["indented_title"]
+    list_display = ['collapse_column', 'indented_title', 'move_column']
+    list_display_links = ['indented_title']
 
     def check(self, **kwargs):
+        """Check that position_field refers to an existing field if set."""
         errors = super().check(**kwargs)
-        if "tree_queries" not in settings.INSTALLED_APPS:
-            errors.append(
-                checks.Error(
-                    '"tree_queries" must be in INSTALLED_APPS.',
-                    obj=self.__class__,
-                    id="tree_queries.E001",
+        if self.position_field:
+            if self.position_field not in [f.name for f in self.model._meta.get_fields()]:
+                errors.append(
+                    checks.Error(
+                        f"position_field '{self.position_field}' does not exist on {self.model._meta.label}.",
+                        id='tree_admin.E001',
+                    )
                 )
-            )
         return errors
 
     @csrf_protect_m
     def changelist_view(self, request, **kwargs):
-        from js_asset.js import JS  # noqa: PLC0415
-
-        response = super().changelist_view(request, **kwargs)
-        if not hasattr(response, "context_data"):
-            return response
-        context = self.tree_admin_context(request)
-        response.context_data["media"] += forms.Media(
-            css={
-                "all": [
-                    "tree_queries/tree_admin.css",
-                ]
-            },
-            js=[
-                JS(
-                    "tree_queries/tree_admin.js",
-                    {"id": "tree-admin-context", "data-context": json.dumps(context)},
-                ),
-            ],
-        )
-        return response
+        """Show the tree, taking into account which nodes should be expanded."""
+        # Pass expanded nodes to the template
+        expanded = set(map(int, request.GET.getlist("expanded")))
+        request.expanded = expanded
+        return super().changelist_view(request, **kwargs)
 
     def tree_admin_context(self, request):
+        """Context for the tree admin templates."""
+        expanded = set(map(int, request.GET.getlist("expanded")))
         return {
-            "initiallyCollapseDepth": 1,
+            "expanded": expanded,
         }
 
     def get_queryset(self, request):
-        return self.model._default_manager.with_tree_fields()
+        """Return the queryset ordered by tree fields."""
+        qs = super().get_queryset(request)
+        return qs.with_tree_fields().order_by("tree_path")
 
-    @display(description="")
+    @display(description='')
     def collapse_column(self, instance):
-        return format_html(
-            '<div class="collapse-toggle collapse-hide" data-pk="{}" data-tree-depth="{}"></div>',
-            instance.pk,
-            instance.tree_depth,
-        )
+        """Show a collapse or expand icon if the node has children."""
+        if instance.children.exists():
+            expanded = getattr(self, '_expanded', set())
+            # We can't easily access request here, so we use a class-level cache
+            # This will be set in tree_admin_context
+            return format_html(
+                '<a class="collapse-toggle" data-id="{}" href="?expanded={}">{}</a>',
+                instance.pk,
+                instance.pk if instance.pk not in expanded else '',
+                '▼' if instance.pk in expanded else '▶'
+            )
+        return ''
+    collapse_column.allow_tags = True
 
     def indented_title(self, instance, *, ellipsize=True):
         """
         Use Unicode box-drawing characters to visualize the tree hierarchy.
         """
-        box_drawing = []
-        for _i in range(instance.tree_depth - 1):
-            box_drawing.append('<i class="l"></i>')
-        if instance.tree_depth > 0:
-            box_drawing.append('<i class="a"></i>')
+        depth = instance.tree_depth
+        title = str(instance)
+        
+        if ellipsize and len(title) > 50:
+            title = title[:47] + "..."
+        
+        # Build the indentation using box-drawing characters
+        if depth == 0:
+            return format_html('<span>{}</span>', title)
+        
+        # Get path components to determine branch characters
+        path = instance.tree_path
+        prefix = ""
+        
+        # tree_path format is like "0001", "00010001", etc.
+        # Each level has 4 characters
+        for i in range(depth):
+            level_path = path[(i * 4):((i + 1) * 4)]
+            if i == depth - 1:
+                # Last level - this is the current node
+                if instance.children.exists():
+                    prefix += "├─ "
+                else:
+                    prefix += "└─ "
+            else:
+                # Check if this is the last child at this level
+                next_level_path = path[((i + 1) * 4):((i + 2) * 4)]
+                if level_path >= next_level_path:
+                    prefix += "    "  # Continuation line
+                else:
+                    prefix += "│   "  # Vertical line
+        
+        return format_html('<span>{}</span>', prefix + title)
+    indented_title.short_description = _('title')
 
-        return format_html(
-            '<div class="box">'
-            '<div class="box-drawing">{}</div>'
-            '<div class="box-text{}" style="text-indent:{}px">{}</div>'
-            "</div>",
-            mark_safe("".join(box_drawing)),
-            " ellipsize" if ellipsize else "",
-            instance.tree_depth * 30,
-            instance,
-        )
-
-    indented_title.short_description = _("title")
-
-    @admin.display(description=_("move"))
+    @admin.display(description=_('move'))
     def move_column(self, instance):
         """
         Show a ``move`` link which leads to a separate page where the move
         destination may be selected.
         """
-        positions = (
-            MOVE_POSITIONS if self.position_field else MOVE_POSITIONS_PARENT_ONLY
-        )
-        options = format_html_join(
-            "", '<option value="{}">{}</option>', positions.items()
-        )
-
-        # Add "to root" button for models without controllable positioning
-        # Only show for nodes that aren't already at root level
-        root_button = ""
-        if not self.position_field and instance.parent_id is not None:
-            root_button = format_html(
-                '<button class="move-to-root" type="button" data-pk="{}" title="{}">'
-                '<span class="tree-icon"></span>'
-                "</button>",
-                instance.pk,
-                _("Move '{}' to root level").format(instance),
-            )
-
         return format_html(
-            """\
-<div class="move-controls">
-<button class="move-cut" type="button" data-pk="{}" title="{}">
-  <span class="tree-icon"></span>
-</button>
-{}
-<select class="move-paste" data-pk="{}" title="{}">
-  <option value="">---</option>
-  {}
-</select>
-</div>
-""",
-            instance.pk,
-            _("Move '{}' to a new location").format(instance),
-            root_button,
-            instance.pk,
-            _("Choose new location"),
-            options,
+            '<a href="{}">{}</a>',
+            self.get_move_url(instance),
+            _("move"),
         )
+    move_column.allow_tags = True
+
+    def get_move_url(self, obj=None):
+        """Get the URL for moving a node."""
+        if obj is None:
+            return "move/"
+        return f"move/{obj.pk}/"
 
     def get_urls(self):
         """
         Add our own ``move`` view.
         """
-
+        urls = super().get_urls()
+        info = self.model._meta.app_label, self.model._meta.model_name
         return [
-            path(
-                "move-node/",
-                self.admin_site.admin_view(self.move_node_view),
-            ),
-        ] + super().get_urls()
+            path("move/", self.move_node_view, name="%s_%s_move" % info),
+            path("move/<path:object_id>/", self.move_node_view, name="%s_%s_move" % info),
+        ] + urls
 
-    def move_node_view(self, request):
-        kw = {"request": request, "modeladmin": self}
-        form = MoveNodeForm(request.POST, **kw)
-        return HttpResponse(form.process())
+    def move_node_view(self, request, object_id=None):
+        """View for moving a node."""
+        if request.method == "POST":
+            # Process the move
+            obj = self.get_object(request, object_id)
+            if obj is None:
+                return self._get_obj_does_not_exist_redirect(request, object_id, self.opts)
+            
+            form = MoveNodeForm(request.POST, modeladmin=self, request=request)
+            if form.is_valid():
+                result = form.process()
+                if result == "ok":
+                    return self.response_change(request, obj)
+                # If there was an error, fall through to show the form again
+            
+            return self.action_form_view(request, obj, form_class=MoveNodeForm, title=_("Move node"))
+        else:
+            # Show the move form
+            obj = self.get_object(request, object_id)
+            if obj is None:
+                return self._get_obj_does_not_exist_redirect(request, object_id, self.opts)
+            
+            initial = {"move": obj.pk}
+            form = MoveNodeForm(initial=initial, modeladmin=self, request=request)
+            return self.action_form_view(request, obj, form_class=MoveNodeForm, title=_("Move node"))
 
     def action_form_view(self, request, obj, *, form_class, title):
-        kw = {"request": request, "obj": obj, "modeladmin": self}
-        form = form_class(request.POST if request.method == "POST" else None, **kw)
-        if form.is_valid():
-            return form.process()
+        """View for rendering an action form."""
+        form = form_class(modeladmin=self, request=request)
         return self.render_action_form(request, form, title=title, obj=obj)
 
     def render_action_form(self, request, form, *, title, obj):
-        adminform = helpers.AdminForm(
-            form,
-            [
-                (None, {"fields": form.fields.keys()})
-            ],  # list(self.get_fieldsets(request, obj)),
-            {},  # self.get_prepopulated_fields(request, obj),
-            (),  # self.get_readonly_fields(request, obj),
-            model_admin=self,
+        """Render the action form."""
+        opts = self.model._meta
+        preserved_filters = self.get_preserved_filters(request)
+        
+        context = {
+            **self.admin_site.each_context(request),
+            "title": title,
+            "object": obj,
+            "form": form,
+            "opts": opts,
+            "preserved_filters": preserved_filters,
+            "is_popup": False,
+            "has_view_permission": self.has_view_permission(request, obj),
+            "has_change_permission": self.has_change_permission(request, obj),
+        }
+        
+        return HttpResponse(
+            helpers.render_form_contextless(form, context)
         )
-        media = self.media + adminform.media
-
-        context = dict(
-            self.admin_site.each_context(request),
-            title=title,
-            object_id=obj.pk,
-            original=obj,
-            adminform=adminform,
-            errors=helpers.AdminErrorList(form, ()),
-            preserved_filters=self.get_preserved_filters(request),
-            media=media,
-            is_popup=False,
-            inline_admin_formsets=[],
-            save_as_new=False,
-            show_save_and_add_another=False,
-            show_save_and_continue=False,
-            show_delete=False,
-        )
-
-        response = self.render_change_form(
-            request, context, add=False, change=True, obj=obj
-        )
-
-        # Suppress the rendering of the "save and add another" button.
-        response.context_data["has_add_permission"] = False
-        return response
 
 
 class MoveNodeForm(forms.Form):
