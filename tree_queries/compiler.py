@@ -360,21 +360,6 @@ class TreeCompiler(SQLCompiler):
         # Get the rank table query
         rank_table_query = self.query.get_rank_table_query()
 
-        rank_table_query = (
-            rank_table_query.order_by()  # Ensure there is no ORDER BY at the end of the SQL
-            # Values allows us to both limit and specify the order of
-            # the columns selected so that they match the CTE
-            .values(
-                *self.query.get_tree_fields().values(),
-                "pk",
-                "parent",
-                rank_order=Window(
-                    expression=RowNumber(),
-                    order_by=order_fields,
-                ),
-            )
-        )
-
         rank_table_sql, rank_table_params = rank_table_query.query.sql_with_params()
 
         return rank_table_sql, rank_table_params
