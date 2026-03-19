@@ -295,14 +295,6 @@ class MoveNodeForm(forms.Form):
         if position == "root":
             move.parent = None
             siblings_qs = move.__class__._default_manager.filter(parent=None)
-        elif position in {"first-child", "last-child"} or position == "child":
-            move.parent = relative_to
-            siblings_qs = relative_to.children
-        else:
-            move.parent = relative_to.parent
-            siblings_qs = relative_to.__class__._default_manager.filter(
-                parent=relative_to.parent
-            )
 
         try:
             # All fields of model are not in this form
@@ -341,15 +333,6 @@ class MoveNodeForm(forms.Form):
                 move, position_field, 0
             )  # Let model's save method handle the position
             move.save()
-
-        elif position in {"child", "root"}:
-            # Parent already set above, just save
-            if position_field and position == "root":
-                setattr(move, position_field, 0)  # Let model handle positioning
-            move.save()
-
-        else:  # pragma: no cover
-            pass
 
         messages.success(
             self.request,
