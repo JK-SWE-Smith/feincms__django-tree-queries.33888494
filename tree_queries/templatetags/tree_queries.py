@@ -178,23 +178,31 @@ class RecurseTreeNode(template.Node):
 
     def _render_node(self, context, node):
         """Recursively render a node and its children from the cached queryset"""
-        bits = []
-        context.push()
-
-        # Get children from cache (only nodes that were in the original queryset)
+        # Get children from cache
         children = self._get_children_from_cache(context, node)
-        for child in children:
-            bits.append(self._render_node(context, child))
-
-        # Set context variables that templates can access
-        context["node"] = node
-        context["children"] = mark_safe("".join(bits))
-        context["is_leaf"] = len(children) == 0
-
-        # Render the template with the current node context
-        rendered = self.nodelist.render(context)
-        context.pop()
-        return rendered
+    
+        # Create a copy of the context to avoid modifying the parent context
+        # flatten() returns a dictionary of the context data
+        context_data = context.flatten()
+    
+        # Create a new Context with the copied data
+        new_context = template.Context(context_data)
+    
+        # Add node to context
+        new_context['node'] = node
+    
+        # Render children recursively and add to context
+        if children:
+            children_bits = [self._render_node(new_context, child) for child in children]
+            new_context['children'] = ''.join(children_bits)
+        else:
+            new_context['children'] = ''
+    
+        # Add is_leaf flag to context
+        new_context['is_leaf'] = not bool(children)
+    
+        # Render the nodelist with the prepared context
+        return self.nodelist.render(new_context)
 
     def render(self, context):
         """Render the complete tree starting from root nodes in the queryset"""
