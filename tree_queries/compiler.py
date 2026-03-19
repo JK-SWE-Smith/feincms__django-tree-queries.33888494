@@ -44,16 +44,9 @@ class TreeQuery(Query):
             self.tree_fields = {}
 
     def get_compiler(self, using=None, connection=None, **kwargs):
-        # Copied from django/db/models/sql/query.py
-        if using is None and connection is None:
-            raise ValueError("Need either using or connection")
-        if using:
+        if connection is None:
             connection = connections[using]
-        # Difference: Not connection.ops.compiler, but our own compiler which
-        # adds the CTE.
-
-        # **kwargs passes on elide_empty from Django 4.0 onwards
-        return TreeCompiler(self, connection, using, **kwargs)
+        return TreeCompiler(self, connection, **kwargs)
 
     def get_sibling_order(self):
         return self.sibling_order
