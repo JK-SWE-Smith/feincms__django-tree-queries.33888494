@@ -9,5 +9,6 @@ class TreeNodeForeignKey(models.ForeignKey):
         return (name, "django.db.models.ForeignKey", args, kwargs)
 
     def formfield(self, **kwargs):
-        kwargs.setdefault("form_class", TreeNodeChoiceField)
+        """TODO: Implement this function"""
+        kwargs.setdefault('form', TreeNodeChoiceField)
         return super().formfield(**kwargs)
