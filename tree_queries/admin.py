@@ -264,23 +264,8 @@ class MoveNodeForm(forms.Form):
         )
         # Always allow "root" position even if not shown in dropdown (handled by separate button)
         all_choices = list(positions.items())
-        if ("root", _("to root")) not in all_choices:
-            all_choices.append(("root", _("to root")))
 
         self.fields["position"] = forms.ChoiceField(choices=all_choices)
-
-    def clean(self):
-        cleaned_data = super().clean()
-        position = cleaned_data.get("position")
-        relative_to = cleaned_data.get("relative_to")
-
-        # relative_to is required for all positions except "root"
-        if position != "root" and not relative_to:
-            raise forms.ValidationError(
-                _("A target node is required for this move position.")
-            )
-
-        return cleaned_data
 
     def process(self):
         if not self.is_valid():
