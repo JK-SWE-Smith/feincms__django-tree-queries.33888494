@@ -16,8 +16,8 @@ def _find_tree_model(cls):
 
 class TreeQuery(Query):
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
         self._setup_query()
+        super().__init__(*args, **kwargs)
 
     def _setup_query(self):
         """
