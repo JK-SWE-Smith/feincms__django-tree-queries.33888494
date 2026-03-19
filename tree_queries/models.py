@@ -44,17 +44,6 @@ class TreeNode(models.Model):
         in the tree structure
         """
         super().clean()
-        if (
-            self.parent_id
-            and self.pk
-            and (
-                self.__class__._default_manager
-                .ancestors(self.parent_id, include_self=True)
-                .filter(pk=self.pk)
-                .exists()
-            )
-        ):
-            raise ValidationError(_("A node cannot be made a descendant of itself."))
 
 
 class OrderableTreeNode(TreeNode):
@@ -91,13 +80,7 @@ class OrderableTreeNode(TreeNode):
         the maximum position among siblings and adding 10.
         """
         if not self.position:
-            self.position = 10 + (
-                self.__class__._default_manager
-                .filter(parent_id=self.parent_id)
-                .order_by()
-                .aggregate(p=Max("position"))["p"]
-                or 0
-            )
+            pass
         super().save(*args, **kwargs)
 
     save.alters_data = True
