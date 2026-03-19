@@ -118,8 +118,6 @@ class TreeQuerySet(models.QuerySet):
 
         if not hasattr(of, "tree_path"):
             of = self.with_tree_fields().get(pk=pk(of))
-
-        ids = of.tree_path if include_self else of.tree_path[:-1]
         return (
             self
             .with_tree_fields()  # TODO tree fields not strictly required
