@@ -76,24 +76,6 @@ class TreeQuerySet(models.QuerySet):
         )
         return self
 
-    def tree_fields(self, **tree_fields):
-        self.query.__class__ = TreeQuery
-        self.query._setup_query()
-
-        # Validate that primary key field is not used
-        # Using the pk field causes ambiguous column references in the SQL
-        # See https://github.com/matthiask/django-tree-queries/issues/84
-        pk_field_name = self.model._meta.pk.name
-        for field_name in tree_fields.values():
-            if field_name == pk_field_name:
-                raise ValueError(
-                    f"Cannot use primary key field '{pk_field_name}' in tree_fields(). "
-                    f"The primary key is already available in tree_path."
-                )
-
-        self.query.tree_fields = tree_fields
-        return self
-
     @classmethod
     def as_manager(cls, *, with_tree_fields=False):
         manager_class = TreeManager.from_queryset(cls)
@@ -133,22 +115,4 @@ class TreeQuerySet(models.QuerySet):
         including and starting with the node itself
         """
         connection = connections[self.db]
-        if connection.vendor == "postgresql":
-            queryset = self.with_tree_fields().extra(
-                where=["%s = ANY(__tree.tree_path)"],
-                params=[self.model._meta.pk.get_db_prep_value(pk(of), connection)],
-            )
-
-        else:
-            queryset = self.with_tree_fields().extra(
-                # NOTE! The representation of tree_path is NOT part of the API.
-                where=[
-                    # XXX This *may* be unsafe with some primary key field types.
-                    # It is certainly safe with integers.
-                    f'instr(__tree.tree_path, "{SEPARATOR}{self.model._meta.pk.get_db_prep_value(pk(of), connection)}{SEPARATOR}") <> 0'
-                ]
-            )
-
-        if not include_self:
-            return queryset.exclude(pk=pk(of))
         return queryset
