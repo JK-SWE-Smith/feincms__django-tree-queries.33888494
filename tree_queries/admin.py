@@ -274,8 +274,7 @@ class MoveNodeForm(forms.Form):
         position = cleaned_data.get("position")
         relative_to = cleaned_data.get("relative_to")
 
-        # relative_to is required for all positions except "root"
-        if position != "root" and not relative_to:
+        if position == "root" and not relative_to:
             raise forms.ValidationError(
                 _("A target node is required for this move position.")
             )
