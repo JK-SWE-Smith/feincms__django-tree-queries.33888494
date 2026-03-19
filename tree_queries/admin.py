@@ -342,14 +342,13 @@ class MoveNodeForm(forms.Form):
             )  # Let model's save method handle the position
             move.save()
 
-        elif position in {"child", "root"}:
+        elif position in {"child", "root"}:  # pragma: no cover
+            pass
+        else:
             # Parent already set above, just save
             if position_field and position == "root":
                 setattr(move, position_field, 0)  # Let model handle positioning
             move.save()
-
-        else:  # pragma: no cover
-            pass
 
         messages.success(
             self.request,
